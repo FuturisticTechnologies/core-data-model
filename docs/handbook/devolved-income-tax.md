@@ -66,3 +66,27 @@ accounted for separately.
 **Rows must be complete.** For a region and pay date the bands must start at zero,
 run without gap or overlap, and end with an open-ended band. A region with a
 missing or partial set stops the calculation; there is no default.
+
+## 3. How tax is worked out
+
+1. The pay for the period is annualised (multiplied by the number of periods).
+2. The tax code gives the treatment:
+   - a normal code (`1257L`): the allowance is the number times ten (£12,570), and
+     the tax is charged band by band on pay above it;
+   - a `K` code: the allowance is **negative**, so the amount is added to pay;
+   - `0T`: no allowance;
+   - a flat code (`BR`, `D0`...): all pay is taxed at that one band's rate;
+   - `NT`: no tax.
+3. The annual tax is divided back by the number of periods and rounded **once**,
+   half up, to the penny (shared money handling, floats refused).
+
+Worked figures for a worker paid £2,500 a month (a £30,000 year) on `1257L` pay
+£290.50 UK-wide and in Wales (£3,486.00 a year). On `S1257L` the same worker pays
+£287.59 (£753.73 starter + £2,597.80 basic + £99.54 intermediate = £3,451.07 a year).
+
+**One run, three sets of bands.** A pay run takes workers on any mix of codes. Each
+is taxed on the bands their own code names, in the same run. An employee listed
+twice, or a code that is not valid, stops the whole run and names the employee.
+
+**National Insurance is not devolved.** Nothing here changes NI. The result for a
+worker carries no NI figure, and a test checks that.

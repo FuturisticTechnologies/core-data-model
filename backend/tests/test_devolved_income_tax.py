@@ -17,11 +17,14 @@ from app.core.devolved_income_tax import (
     BandNotFoundError,
     DevolvedTaxError,
     Region,
+    annual_tax,
     bands_by_region,
     bands_in_force,
     load_bands,
     parse_tax_code,
+    period_tax,
     region_from_tax_code,
+    tax_on_taxable_income,
     uk_bands_from_paye_reference,
 )
 
@@ -142,3 +145,59 @@ def test_a_band_row_that_makes_no_sense_is_refused() -> None:
     ):
         with pytest.raises(DevolvedTaxError, match=message):
             load_bands([{**base, **change}])
+
+
+def pay_tax(pay: str, code: str, region: Region | None = None, periods: int = 12) -> D:
+    parsed = parse_tax_code(code)
+    return period_tax(D(pay), periods, parsed, bands()[region or parsed.region])
+
+
+def test_tax_is_charged_band_by_band() -> None:
+    scotland = bands()[Region.SCOTLAND]
+    # 3,967 at 19% + 12,989 at 20% + 474 at 21%
+    assert tax_on_taxable_income(D("17430"), scotland) == D("3451.07")
+    assert tax_on_taxable_income(D("0"), scotland) == D("0")
+    assert tax_on_taxable_income(D("-5"), scotland) == D("0")
+
+
+def test_the_same_pay_is_taxed_differently_in_scotland() -> None:
+    assert pay_tax("2500", "1257L") == D("290.50")
+    assert pay_tax("2500", "C1257L") == D("290.50")
+    assert pay_tax("2500", "S1257L") == D("287.59")
+
+
+def test_scottish_higher_pay_uses_the_intermediate_and_higher_bands() -> None:
+    assert pay_tax("5000", "S1257L") == D("1098.50")
+    assert pay_tax("5000", "1257L") == D("952.67")
+
+
+def test_flat_codes_tax_all_pay_at_one_band_rate() -> None:
+    assert pay_tax("1000", "BR") == D("200.00")
+    assert pay_tax("1000", "SBR") == D("200.00")
+    assert pay_tax("1000", "D0") == D("400.00")
+    assert pay_tax("1000", "SD0") == D("210.00")
+    assert pay_tax("1000", "SD1") == D("420.00")
+    assert pay_tax("1000", "SD3") == D("480.00")
+
+
+def test_zero_allowance_k_and_no_tax_codes() -> None:
+    assert pay_tax("1000", "0T") == D("200.00")
+    assert pay_tax("1000", "S0T") == D("196.69")
+    assert pay_tax("1000", "K100") == D("216.67")
+    assert pay_tax("1000", "NT") == D("0.00")
+
+
+def test_pay_below_the_allowance_pays_no_tax() -> None:
+    assert pay_tax("1000", "1257L") == D("0.00")
+    assert annual_tax(D("1000"), parse_tax_code("1257L"), bands()[Region.RUK]) == D("0")
+
+
+def test_a_weekly_period_is_annualised_by_fifty_two() -> None:
+    assert pay_tax("600", "S1257L", periods=52) == D("71.21")
+
+
+def test_periods_per_year_must_be_a_positive_whole_number() -> None:
+    parsed = parse_tax_code("1257L")
+    for bad in (0, -1, 1.5, True):
+        with pytest.raises(DevolvedTaxError, match="periods_per_year"):
+            period_tax(D("100"), bad, parsed, bands()[Region.RUK])  # type: ignore[arg-type]

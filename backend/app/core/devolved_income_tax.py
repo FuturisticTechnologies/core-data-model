@@ -243,3 +243,47 @@ def bands_by_region(
     for region in (Region.SCOTLAND, Region.WALES):
         result[region] = bands_in_force(devolved, region, on)
     return result
+
+
+def tax_on_taxable_income(taxable: Decimal, bands: Sequence[Band]) -> Decimal:
+    """Tax on taxable income, band by band. Not rounded: callers round once."""
+    if taxable <= ZERO:
+        return ZERO
+    tax = ZERO
+    for band in bands:
+        top = taxable if band.upper is None else min(taxable, band.upper)
+        if top > band.lower:
+            tax += (top - band.lower) * band.rate_percent / HUNDRED
+    return tax
+
+
+def annual_tax(annual_pay: Decimal, parsed: ParsedCode, bands: Sequence[Band]) -> Decimal:
+    """Tax for a year of pay under a parsed tax code. Not rounded."""
+    if parsed.kind == KIND_NO_TAX:
+        return ZERO
+    if parsed.kind == KIND_FLAT:
+        band = next((b for b in bands if b.name == parsed.flat_band), None)
+        if band is None:
+            raise DevolvedTaxError(f"{parsed.code}: there is no {parsed.flat_band} band")
+        return max(annual_pay, ZERO) * band.rate_percent / HUNDRED
+    return tax_on_taxable_income(annual_pay - parsed.allowance, bands)
+
+
+def period_tax(
+    pay: Any,
+    periods_per_year: int,
+    parsed: ParsedCode,
+    bands: Sequence[Band],
+) -> Decimal:
+    """Tax for one pay period: the pay is annualised, taxed, then divided back.
+
+    This is the annualised method, which is exact for a worker paid the same each
+    period. A worker on the cumulative basis needs the year to date as well, which
+    this module does not model (see the handbook page, known gaps).
+    """
+    if not isinstance(periods_per_year, int) or isinstance(periods_per_year, bool):
+        raise DevolvedTaxError("periods_per_year must be a whole number")
+    if periods_per_year <= 0:
+        raise DevolvedTaxError("periods_per_year must be positive")
+    annual = money(pay) * periods_per_year
+    return money(annual_tax(annual, parsed, bands) / periods_per_year)
