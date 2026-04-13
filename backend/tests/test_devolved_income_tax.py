@@ -13,11 +13,16 @@ from pathlib import Path
 
 import pytest
 from app.core.devolved_income_tax import (
+    Band,
     BandNotFoundError,
     DevolvedTaxError,
     Region,
+    bands_by_region,
+    bands_in_force,
+    load_bands,
     parse_tax_code,
     region_from_tax_code,
+    uk_bands_from_paye_reference,
 )
 
 D = Decimal
@@ -72,3 +77,68 @@ def test_codes_that_do_not_exist_in_a_region_are_refused() -> None:
         parse_tax_code(None)
     assert parse_tax_code("SD3").flat_band == "TOP"
     assert parse_tax_code("D1").flat_band == "ADDITIONAL"
+
+
+def test_scottish_bands_are_complete_and_ordered() -> None:
+    scotland = bands()[Region.SCOTLAND]
+    assert [b.name for b in scotland] == [
+        "STARTER", "BASIC", "INTERMEDIATE", "HIGHER", "ADVANCED", "TOP"
+    ]
+    assert scotland[0].lower == 0 and scotland[-1].upper is None
+    assert [b.rate_percent for b in scotland] == [19, 20, 21, 42, 45, 48]
+
+
+def test_scottish_bands_match_the_published_total_income_limits() -> None:
+    allowance = D("12570")
+    published = {"STARTER": 16537, "BASIC": 29526, "INTERMEDIATE": 43662, "HIGHER": 75000,
+                 "ADVANCED": 125140}
+    for band in bands()[Region.SCOTLAND][:-1]:
+        assert band.upper + allowance == published[band.name], band.name
+
+
+def test_welsh_bands_are_the_same_as_the_rest_of_the_uk() -> None:
+    by_region = bands()
+    shape = lambda items: [(b.name, b.rate_percent, b.lower, b.upper) for b in items]  # noqa: E731
+    assert shape(by_region[Region.WALES]) == shape(by_region[Region.RUK])
+
+
+def test_uk_bands_are_taken_from_the_paye_reference_with_the_allowance_removed() -> None:
+    ruk = uk_bands_from_paye_reference(read_rows("paye-reference-data.csv"), PAY_DATE)
+    assert [(b.name, b.rate_percent, b.lower, b.upper) for b in ruk] == [
+        ("BASIC", D("20"), D("0"), D("37700")),
+        ("HIGHER", D("40"), D("37700"), D("112570")),
+        ("ADDITIONAL", D("45"), D("112570"), None),
+    ]
+
+
+def test_no_bands_for_a_date_outside_the_data_is_an_error_not_a_default() -> None:
+    rows = read_rows("devolved-income-tax-bands.csv")
+    with pytest.raises(BandNotFoundError, match="SCOTLAND"):
+        bands_in_force(load_bands(rows), Region.SCOTLAND, date(2025, 7, 1))
+    with pytest.raises(BandNotFoundError, match="PAYE reference"):
+        uk_bands_from_paye_reference(read_rows("paye-reference-data.csv"), date(2025, 7, 1))
+
+
+def test_a_gap_between_bands_is_refused() -> None:
+    rows = [r for r in read_rows("devolved-income-tax-bands.csv") if r["band"] != "BASIC"]
+    with pytest.raises(DevolvedTaxError, match="gap or overlap"):
+        bands_in_force(load_bands(rows), Region.SCOTLAND, PAY_DATE)
+
+
+def test_bands_that_do_not_end_open_ended_are_refused() -> None:
+    rows = [r for r in read_rows("devolved-income-tax-bands.csv") if r["band"] != "TOP"]
+    with pytest.raises(DevolvedTaxError, match="open-ended"):
+        bands_in_force(load_bands(rows), Region.SCOTLAND, PAY_DATE)
+
+
+def test_a_band_row_that_makes_no_sense_is_refused() -> None:
+    base = read_rows("devolved-income-tax-bands.csv")[0]
+    for change, message in (
+        ({"rate_percent": "120"}, "rate must be 0 to 100"),
+        ({"to_amount": "0"}, "increasing range"),
+        ({"region": "MARS"}, "unknown region"),
+        ({"valid_to": "2026-01-01"}, "ends before it starts"),
+        ({"from_amount": "abc"}, "not a number"),
+    ):
+        with pytest.raises(DevolvedTaxError, match=message):
+            load_bands([{**base, **change}])

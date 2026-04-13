@@ -108,3 +108,138 @@ def parse_tax_code(code: Any) -> ParsedCode:
 def region_from_tax_code(code: Any) -> Region:
     """The region a tax code puts a worker in. The address plays no part."""
     return parse_tax_code(code).region
+
+
+@dataclass(frozen=True)
+class Band:
+    """One income tax band. ``lower`` and ``upper`` are taxable income, after the allowance."""
+
+    region: Region
+    name: str
+    rate_percent: Decimal
+    lower: Decimal
+    upper: Decimal | None
+    valid_from: date
+    valid_to: date | None
+
+    def covers(self, on: date) -> bool:
+        if on < self.valid_from:
+            return False
+        return self.valid_to is None or on <= self.valid_to
+
+
+def _decimal(name: str, value: Any) -> Decimal:
+    if isinstance(value, float):
+        raise DevolvedTaxError(f"{name} must not be constructed from a float")
+    try:
+        amount = value if isinstance(value, Decimal) else Decimal(str(value).strip())
+    except Exception as exc:
+        raise DevolvedTaxError(f"{name} is not a number: {value!r}") from exc
+    if not amount.is_finite():
+        raise DevolvedTaxError(f"{name} is not finite: {value!r}")
+    return amount
+
+
+def _day(name: str, value: str) -> date:
+    try:
+        return date.fromisoformat(value.strip())
+    except ValueError as exc:
+        raise DevolvedTaxError(f"{name} is not an ISO date: {value!r}") from exc
+
+
+def load_bands(rows: Iterable[Mapping[str, str]]) -> list[Band]:
+    """Turn band rows (as read from the CSV) into bands, refusing a row that makes no sense."""
+    bands: list[Band] = []
+    for row in rows:
+        try:
+            region = Region(row["region"].strip().upper())
+        except ValueError as exc:
+            raise DevolvedTaxError(f"unknown region: {row['region']!r}") from exc
+        name = row["band"].strip().upper()
+        rate = _decimal(f"{region.value} {name} rate", row["rate_percent"])
+        lower = _decimal(f"{region.value} {name} lower", row["from_amount"])
+        upper = (
+            _decimal(f"{region.value} {name} upper", row["to_amount"])
+            if row["to_amount"].strip()
+            else None
+        )
+        if not ZERO <= rate <= HUNDRED:
+            raise DevolvedTaxError(f"{region.value} {name} rate must be 0 to 100: {rate}")
+        if lower < ZERO or (upper is not None and upper <= lower):
+            raise DevolvedTaxError(f"{region.value} {name} limits are not an increasing range")
+        valid_to = _day("valid_to", row["valid_to"]) if row["valid_to"].strip() else None
+        valid_from = _day("valid_from", row["valid_from"])
+        if valid_to is not None and valid_to < valid_from:
+            raise DevolvedTaxError(f"{region.value} {name} ends before it starts")
+        bands.append(Band(region, name, rate, lower, upper, valid_from, valid_to))
+    return bands
+
+
+def bands_in_force(bands: Iterable[Band], region: Region, on: date) -> list[Band]:
+    """The complete, ordered set of bands for a region on a pay date. Never a default.
+
+    The set must start at zero, run without gaps or overlaps, and end open-ended,
+    so that every pound of taxable income is in exactly one band.
+    """
+    chosen = sorted(
+        (b for b in bands if b.region == region and b.covers(on)), key=lambda b: b.lower
+    )
+    if not chosen:
+        raise BandNotFoundError(f"no {region.value} bands on {on.isoformat()}")
+    expected = ZERO
+    for band in chosen:
+        if band.lower != expected:
+            raise DevolvedTaxError(
+                f"{region.value} bands have a gap or overlap at {expected} on {on.isoformat()}"
+            )
+        expected = band.upper if band.upper is not None else expected
+        if band.upper is None and band is not chosen[-1]:
+            raise DevolvedTaxError(f"{region.value} has a band above an open-ended band")
+    if chosen[-1].upper is not None:
+        raise DevolvedTaxError(f"{region.value} bands do not end with an open-ended band")
+    return chosen
+
+
+def uk_bands_from_paye_reference(rows: Iterable[Mapping[str, str]], on: date) -> list[Band]:
+    """Build the UK-wide bands (England and Northern Ireland) from the PAYE reference rows.
+
+    The PAYE reference stores the basic band width and the higher and additional
+    thresholds as total income. The bands here are taxable income, so the personal
+    allowance is taken off the additional threshold.
+    """
+    values: dict[str, Decimal] = {}
+    window: tuple[date, date | None] | None = None
+    for row in rows:
+        start = _day("valid_from", row["valid_from"])
+        end = _day("valid_to", row["valid_to"]) if row["valid_to"].strip() else None
+        if start <= on and (end is None or on <= end):
+            values[row["code"]] = _decimal(row["code"], row["value"])
+            window = (start, end)
+    needed = (
+        "PERSONAL_ALLOWANCE", "BASIC_RATE_BAND", "BASIC_RATE", "HIGHER_RATE",
+        "ADDITIONAL_RATE_THRESHOLD", "ADDITIONAL_RATE",
+    )
+    missing = [code for code in needed if code not in values]
+    if missing or window is None:
+        raise BandNotFoundError(f"PAYE reference has no {', '.join(missing)} on {on.isoformat()}")
+    start, end = window
+    basic_top = values["BASIC_RATE_BAND"]
+    higher_top = values["ADDITIONAL_RATE_THRESHOLD"] - values["PERSONAL_ALLOWANCE"]
+    return [
+        Band(Region.RUK, "BASIC", values["BASIC_RATE"], ZERO, basic_top, start, end),
+        Band(Region.RUK, "HIGHER", values["HIGHER_RATE"], basic_top, higher_top, start, end),
+        Band(Region.RUK, "ADDITIONAL", values["ADDITIONAL_RATE"], higher_top, None, start, end),
+    ]
+
+
+def bands_by_region(
+    band_rows: Iterable[Mapping[str, str]],
+    paye_rows: Iterable[Mapping[str, str]],
+    on: date,
+) -> dict[Region, list[Band]]:
+    """Every region's bands for a pay date: UK-wide from the PAYE rows, the rest from band rows."""
+    devolved = load_bands(band_rows)
+    result = {Region.RUK: uk_bands_from_paye_reference(paye_rows, on)}
+    for region in (Region.SCOTLAND, Region.WALES):
+        result[region] = bands_in_force(devolved, region, on)
+    return result
