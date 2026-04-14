@@ -90,3 +90,36 @@ twice, or a code that is not valid, stops the whole run and names the employee.
 
 **National Insurance is not devolved.** Nothing here changes NI. The result for a
 worker carries no NI figure, and a test checks that.
+
+## 4. Export
+
+`run_rows` and `export_csv` give one row per worker and then one total row per
+region present, in the shared finance format (UTF-8 with a byte-order mark, every
+field quoted, LF line endings, money to two places). The columns are `pay_date`,
+`employee_id`, `tax_code`, `region`, `pay` and `tax`. The worked example uses the
+three workers above.
+
+## 5. Known gaps
+
+1. **Annualised method only.** The calculation is exact for a worker paid the same
+   each period. A worker on the cumulative basis, or with pay that varies, needs
+   the year to date. That belongs in the pay run engine and is not modelled here.
+2. **Personal allowance taper is not applied.** The taper is a self-assessment
+   rule. PAYE gives the allowance through the tax code, which is what is used.
+3. **Savings and dividend income** are taxed at UK rates everywhere and are out of
+   scope, as in the PAYE reference page.
+4. **Welsh figures are the UK figures.** If the Welsh Government sets different
+   rates in a later year, the Welsh rows must be seeded separately; nothing in the
+   code assumes they are equal.
+5. **Source for Wales.** The Welsh rows cite the gov.uk income tax rates page, the
+   same source as the UK-wide rows. A Welsh-specific page should replace it when
+   one is agreed.
+6. **No earlier tax years.** Only 2026/27 is seeded, as in the PAYE reference data.
+
+## 6. Acceptance
+
+- A worker on an S-prefixed code is taxed on Scottish bands within the same pay run
+  as a worker on UK-wide bands.
+- A C-prefixed code is taxed on Welsh bands.
+- The region is resolved from the tax code, not the address.
+- National Insurance is unchanged.

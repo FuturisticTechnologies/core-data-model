@@ -37,6 +37,9 @@ changes.
 | [Payroll evidence export for reconciliation and audit](./payroll-evidence-export.md) | Data Analyst | M10 |
 | [Payroll evidence export (columns)](./payroll-evidence-export-columns.csv) | Data Analyst | M10 |
 | [Payroll evidence export example (CSV)](./payroll-evidence-export-example.csv) | Data Analyst | M10 |
+| [Scottish and Welsh income tax bands](./devolved-income-tax.md) | Data Analyst | PLAT |
+| [Devolved income tax bands (CSV)](./devolved-income-tax-bands.csv) | Data Analyst | PLAT |
+| [Devolved income tax example (CSV)](./devolved-income-tax-example.csv) | Data Analyst | PLAT |
 
 Add a row when you add a document. If a handbook page and a numbered
 deliverable disagree, the deliverable is the contract and the handbook is

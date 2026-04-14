@@ -73,6 +73,7 @@ bands and thresholds, for England, Wales and Northern Ireland.
 1. **Scottish income tax.** Scotland has its own bands and rates, including a
    48% top rate that applies only in Scotland. Those are a separate set of rows,
    to be added when Scottish payroll is in scope.
+   They are now in [Scottish and Welsh income tax bands](./devolved-income-tax.md).
 2. **Dividend and savings rates.** The gov.uk page lists basic dividend 10.75%,
    higher 35.75%, additional 39.35%, dividend allowance £500, and a 0% savings
    starting rate on £5,000. None are in the ticket's scope, so they are not seeded.
