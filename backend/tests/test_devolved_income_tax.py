@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from app.core.devolved_income_tax import (
+    EXPORT_COLUMNS,
     Band,
     BandNotFoundError,
     DevolvedTaxError,
@@ -21,11 +22,13 @@ from app.core.devolved_income_tax import (
     annual_tax,
     bands_by_region,
     bands_in_force,
+    export_csv,
     load_bands,
     parse_tax_code,
     period_tax,
     region_from_tax_code,
     run_income_tax,
+    run_rows,
     tax_on_taxable_income,
     uk_bands_from_paye_reference,
 )
@@ -264,3 +267,18 @@ def test_floats_and_blank_employee_ids_are_refused() -> None:
         WorkerPay("E1", "1257L", 2500.5)  # type: ignore[arg-type]
     with pytest.raises(DevolvedTaxError, match="employee_id"):
         WorkerPay(" ", "1257L", D("1"))
+
+
+def test_export_has_a_row_per_worker_then_a_total_per_region() -> None:
+    rows = run_rows(run_income_tax(workers(), PAY_DATE, 12, bands()))
+    assert [r["employee_id"] or r["region"] for r in rows] == [
+        "E1", "E2", "E3", "RUK TOTAL", "SCOTLAND TOTAL", "WALES TOTAL"
+    ]
+    assert rows[4]["tax"] == "287.59" and rows[3]["pay"] == "2500.00"
+
+
+def test_export_file_is_utf8_with_a_bom_and_every_field_quoted() -> None:
+    data = export_csv(run_income_tax(workers(), PAY_DATE, 12, bands()))
+    assert data.startswith(b"\xef\xbb\xbf")
+    first = data.decode("utf-8-sig").splitlines()[0]
+    assert first == ",".join(f'"{c}"' for c in EXPORT_COLUMNS)

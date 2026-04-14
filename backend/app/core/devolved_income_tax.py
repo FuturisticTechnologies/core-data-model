@@ -355,3 +355,71 @@ def run_income_tax(
         tax = period_tax(worker.pay, periods_per_year, parsed, bands[parsed.region])
         lines.append(WorkerTax(worker.employee_id, parsed.code, parsed.region, worker.pay, tax))
     return RunTax(pay_date, periods_per_year, tuple(lines))
+
+
+EXPORT_COLUMNS: tuple[str, ...] = (
+    "pay_date",
+    "employee_id",
+    "tax_code",
+    "region",
+    "pay",
+    "tax",
+)
+
+
+def run_rows(run: RunTax) -> list[dict[str, str]]:
+    """One row per worker, in the order given, then one total row per region present."""
+    rows = [
+        {
+            "pay_date": run.pay_date.isoformat(),
+            "employee_id": line.employee_id,
+            "tax_code": line.tax_code,
+            "region": line.region.value,
+            "pay": fixed(line.pay),
+            "tax": fixed(line.tax),
+        }
+        for line in run.lines
+    ]
+    for region in Region:
+        if run.count(region):
+            rows.append(
+                {
+                    "pay_date": run.pay_date.isoformat(),
+                    "employee_id": "",
+                    "tax_code": "",
+                    "region": f"{region.value} TOTAL",
+                    "pay": fixed(sum((x.pay for x in run.lines if x.region == region), ZERO)),
+                    "tax": fixed(run.total(region)),
+                }
+            )
+    return rows
+
+
+def export_csv(run: RunTax) -> bytes:
+    """The run's tax by worker and region as the finance CSV (shared formatting)."""
+    return csv_bytes(EXPORT_COLUMNS, run_rows(run))
+
+
+__all__ = [
+    "EXPORT_COLUMNS",
+    "Band",
+    "BandNotFoundError",
+    "DevolvedTaxError",
+    "ParsedCode",
+    "Region",
+    "RunTax",
+    "WorkerPay",
+    "WorkerTax",
+    "annual_tax",
+    "bands_by_region",
+    "bands_in_force",
+    "export_csv",
+    "load_bands",
+    "parse_tax_code",
+    "period_tax",
+    "region_from_tax_code",
+    "run_income_tax",
+    "run_rows",
+    "tax_on_taxable_income",
+    "uk_bands_from_paye_reference",
+]
