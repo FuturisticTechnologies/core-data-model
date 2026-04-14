@@ -343,7 +343,7 @@ def run_income_tax(
     lines: list[WorkerTax] = []
     seen: set[str] = set()
     for worker in workers:
-        if False:
+        if worker.employee_id in seen:
             raise DevolvedTaxError(f"employee {worker.employee_id} appears twice in the run")
         seen.add(worker.employee_id)
         try:

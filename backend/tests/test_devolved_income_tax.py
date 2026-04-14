@@ -203,3 +203,64 @@ def test_periods_per_year_must_be_a_positive_whole_number() -> None:
     for bad in (0, -1, 1.5, True):
         with pytest.raises(DevolvedTaxError, match="periods_per_year"):
             period_tax(D("100"), bad, parsed, bands()[Region.RUK])  # type: ignore[arg-type]
+
+
+def workers() -> list[WorkerPay]:
+    return [
+        WorkerPay("E1", "1257L", D("2500.00")),
+        WorkerPay("E2", "S1257L", D("2500.00")),
+        WorkerPay("E3", "C1257L", D("2500.00")),
+    ]
+
+
+def test_one_run_taxes_each_worker_on_the_bands_their_code_names() -> None:
+    run = run_income_tax(workers(), PAY_DATE, 12, bands())
+    assert [(line.employee_id, line.region, line.tax) for line in run.lines] == [
+        ("E1", Region.RUK, D("290.50")),
+        ("E2", Region.SCOTLAND, D("287.59")),
+        ("E3", Region.WALES, D("290.50")),
+    ]
+    assert run.total() == D("868.59")
+    assert run.total(Region.SCOTLAND) == D("287.59")
+    assert run.count(Region.WALES) == 1
+
+
+def test_the_region_is_not_taken_from_anything_but_the_tax_code() -> None:
+    # Two workers on the same pay and the same bands differ only by the code prefix.
+    run = run_income_tax(
+        [WorkerPay("E1", "1257L", D("3000")), WorkerPay("E2", "S1257L", D("3000"))],
+        PAY_DATE, 12, bands(),
+    )
+    assert run.lines[0].region != run.lines[1].region
+    assert run.lines[0].tax != run.lines[1].tax
+
+
+def test_a_worker_has_no_national_insurance_in_the_devolved_result() -> None:
+    fields = set(run_income_tax(workers(), PAY_DATE, 12, bands()).lines[0].__dataclass_fields__)
+    assert not {name for name in fields if "ni" in name.split("_")}
+
+
+def test_an_employee_listed_twice_stops_the_run() -> None:
+    with pytest.raises(DevolvedTaxError, match="appears twice"):
+        run_income_tax(
+            [WorkerPay("E1", "1257L", D("1")), WorkerPay("E1", "1257L", D("1"))],
+            PAY_DATE, 12, bands(),
+        )
+
+
+def test_a_bad_tax_code_names_the_employee() -> None:
+    with pytest.raises(DevolvedTaxError, match="employee E9: not a valid tax code"):
+        run_income_tax([WorkerPay("E9", "ZZZ", D("1"))], PAY_DATE, 12, bands())
+
+
+def test_a_region_with_no_bands_given_stops_the_run() -> None:
+    only_uk = {Region.RUK: bands()[Region.RUK]}
+    with pytest.raises(BandNotFoundError, match="SCOTLAND"):
+        run_income_tax([WorkerPay("E2", "S1257L", D("1"))], PAY_DATE, 12, only_uk)
+
+
+def test_floats_and_blank_employee_ids_are_refused() -> None:
+    with pytest.raises(Exception, match="float"):
+        WorkerPay("E1", "1257L", 2500.5)  # type: ignore[arg-type]
+    with pytest.raises(DevolvedTaxError, match="employee_id"):
+        WorkerPay(" ", "1257L", D("1"))
