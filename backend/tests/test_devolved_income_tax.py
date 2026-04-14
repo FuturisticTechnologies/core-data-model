@@ -282,3 +282,18 @@ def test_export_file_is_utf8_with_a_bom_and_every_field_quoted() -> None:
     assert data.startswith(b"\xef\xbb\xbf")
     first = data.decode("utf-8-sig").splitlines()[0]
     assert first == ",".join(f'"{c}"' for c in EXPORT_COLUMNS)
+
+
+def example_bytes() -> bytes:
+    return export_csv(run_income_tax(workers(), PAY_DATE, 12, bands()))
+
+
+def test_worked_example_is_what_the_module_produces() -> None:
+    assert (HANDBOOK / "devolved-income-tax-example.csv").read_bytes() == example_bytes()
+
+
+def test_every_band_row_has_a_source_and_the_tax_year_dates() -> None:
+    for row in read_rows("devolved-income-tax-bands.csv"):
+        assert row["source_url"].startswith("https://www.gov.uk/"), row
+        assert row["source_note"].strip(), row
+        assert (row["valid_from"], row["valid_to"]) == ("2026-04-06", "2027-04-05"), row
