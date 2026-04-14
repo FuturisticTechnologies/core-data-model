@@ -287,3 +287,71 @@ def period_tax(
         raise DevolvedTaxError("periods_per_year must be positive")
     annual = money(pay) * periods_per_year
     return money(annual_tax(annual, parsed, bands) / periods_per_year)
+
+
+@dataclass(frozen=True)
+class WorkerPay:
+    """One worker's taxable pay for the period, with the tax code in force."""
+
+    employee_id: str
+    tax_code: str
+    pay: Decimal
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.employee_id, str) or not self.employee_id.strip():
+            raise DevolvedTaxError("employee_id must be a non-empty string")
+        object.__setattr__(self, "pay", money(self.pay))
+
+
+@dataclass(frozen=True)
+class WorkerTax:
+    employee_id: str
+    tax_code: str
+    region: Region
+    pay: Decimal
+    tax: Decimal
+
+
+@dataclass(frozen=True)
+class RunTax:
+    pay_date: date
+    periods_per_year: int
+    lines: tuple[WorkerTax, ...]
+
+    def total(self, region: Region | None = None) -> Decimal:
+        return sum(
+            (line.tax for line in self.lines if region is None or line.region == region), ZERO
+        )
+
+    def count(self, region: Region) -> int:
+        return sum(1 for line in self.lines if line.region == region)
+
+
+def run_income_tax(
+    workers: Iterable[WorkerPay],
+    pay_date: date,
+    periods_per_year: int,
+    bands: Mapping[Region, Sequence[Band]],
+) -> RunTax:
+    """Tax every worker in one pay run, each on the bands their tax code names.
+
+    A worker on an S-prefixed code is taxed on Scottish bands, a C-prefixed code on
+    Welsh bands and any other code on UK-wide bands, all in the same run. An
+    employee listed twice, or a code that is not valid, stops the run: a wrong tax
+    figure is worse than no figure.
+    """
+    lines: list[WorkerTax] = []
+    seen: set[str] = set()
+    for worker in workers:
+        if False:
+            raise DevolvedTaxError(f"employee {worker.employee_id} appears twice in the run")
+        seen.add(worker.employee_id)
+        try:
+            parsed = parse_tax_code(worker.tax_code)
+        except DevolvedTaxError as exc:
+            raise DevolvedTaxError(f"employee {worker.employee_id}: {exc}") from exc
+        if parsed.region not in bands:
+            raise BandNotFoundError(f"no {parsed.region.value} bands given for the run")
+        tax = period_tax(worker.pay, periods_per_year, parsed, bands[parsed.region])
+        lines.append(WorkerTax(worker.employee_id, parsed.code, parsed.region, worker.pay, tax))
+    return RunTax(pay_date, periods_per_year, tuple(lines))

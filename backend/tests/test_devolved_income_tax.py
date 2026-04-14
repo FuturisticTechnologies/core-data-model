@@ -17,6 +17,7 @@ from app.core.devolved_income_tax import (
     BandNotFoundError,
     DevolvedTaxError,
     Region,
+    WorkerPay,
     annual_tax,
     bands_by_region,
     bands_in_force,
@@ -24,6 +25,7 @@ from app.core.devolved_income_tax import (
     parse_tax_code,
     period_tax,
     region_from_tax_code,
+    run_income_tax,
     tax_on_taxable_income,
     uk_bands_from_paye_reference,
 )
