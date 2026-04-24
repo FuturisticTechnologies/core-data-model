@@ -21,13 +21,18 @@ from app.core.synthetic_payroll import (
     SCALES,
     TAX_CODE_TYPES,
     Contract,
+    Dataset,
     Employer,
     Scale,
     SyntheticDataError,
     Worker,
+    coverage,
+    dataset_fingerprint,
+    generate_dataset,
     make_pay_run,
     make_payslip,
     make_worker,
+    missing_coverage,
 )
 
 D = Decimal

@@ -291,3 +291,103 @@ def make_payslip(run: PayRun, worker: Worker, contract: Contract, ordinal: int) 
         other_deductions=other,
         net_pay=money(gross - tax - ni - other),
     )
+
+
+@dataclass(frozen=True)
+class Dataset:
+    seed: int
+    scale: Scale
+    employers: tuple[Employer, ...]
+    workers: tuple[Worker, ...]
+    contracts: tuple[Contract, ...]
+    pay_runs: tuple[PayRun, ...]
+    payslips: tuple[Payslip, ...]
+
+
+def generate_dataset(scale: Scale, seed: int) -> Dataset:
+    """Build the dataset for a scale and seed. The same inputs always give the same data."""
+    if not isinstance(seed, int) or isinstance(seed, bool):
+        raise SyntheticDataError(f"seed must be a whole number: {seed!r}")
+    employers: list[Employer] = []
+    workers: list[Worker] = []
+    contracts: list[Contract] = []
+    runs: list[PayRun] = []
+    payslips: list[Payslip] = []
+    for number in range(scale.employers):
+        rng = random.Random(f"{seed}/employer/{number}")
+        employer_id = f"ER{number + 1:05d}"
+        employers.append(
+            Employer(employer_id, f"Synthetic Employer {number + 1:05d}", f"999/SY{number + 1:05d}")
+        )
+        staff: list[tuple[Worker, Contract]] = []
+        for index in range(scale.workers_per_employer):
+            global_index = number * scale.workers_per_employer + index
+            staff.append(make_worker(rng, seed, employer_id, index, global_index))
+        workers.extend(w for w, _ in staff)
+        contracts.extend(c for _, c in staff)
+        for frequency in PAY_FREQUENCIES:
+            members = [(w, c) for w, c in staff if w.pay_frequency == frequency]
+            if not members:
+                continue
+            for period in range(scale.pay_runs):
+                run = make_pay_run(employer_id, frequency, period)
+                runs.append(run)
+                payslips.extend(
+                    make_payslip(run, w, c, n) for n, (w, c) in enumerate(members)
+                )
+    return Dataset(
+        seed,
+        scale,
+        tuple(employers),
+        tuple(workers),
+        tuple(contracts),
+        tuple(runs),
+        tuple(payslips),
+    )
+
+
+def dataset_fingerprint(dataset: Dataset) -> str:
+    """SHA-256 over every record, in order. Equal fingerprints mean identical datasets."""
+    digest = hashlib.sha256()
+    for kind, records in (
+        ("employer", dataset.employers),
+        ("worker", dataset.workers),
+        ("contract", dataset.contracts),
+        ("pay_run", dataset.pay_runs),
+        ("payslip", dataset.payslips),
+    ):
+        for record in records:
+            line = kind + "|" + "|".join(str(value) for value in astuple(record))
+            digest.update(line.encode("utf-8") + b"\n")
+    return digest.hexdigest()
+
+
+def coverage(dataset: Dataset) -> dict[str, dict[str, int]]:
+    """How many workers fall in each category, tax code type and pay frequency."""
+    return {
+        "ni_category": dict(Counter(w.ni_category for w in dataset.workers)),
+        "tax_code_type": dict(Counter(w.tax_code_type for w in dataset.workers)),
+        "pay_frequency": dict(Counter(w.pay_frequency for w in dataset.workers)),
+        "director": {"yes": sum(1 for w in dataset.workers if w.is_director)},
+        "over_state_pension_age": {
+            "yes": sum(1 for w in dataset.workers if w.is_director)
+        },
+    }
+
+
+def missing_coverage(dataset: Dataset) -> list[str]:
+    """What the dataset does not cover, such as ``ni_category D``. Empty means full coverage."""
+    seen = coverage(dataset)
+    wanted: dict[str, Any] = {
+        "ni_category": CATEGORIES,
+        "tax_code_type": tuple(TAX_CODE_TYPES),
+        "pay_frequency": tuple(PAY_FREQUENCIES),
+        "director": ("yes",),
+        "over_state_pension_age": ("yes",),
+    }
+    return [
+        f"{field} {value}"
+        for field, values in wanted.items()
+        for value in values
+        if not seen[field].get(value)
+    ]
