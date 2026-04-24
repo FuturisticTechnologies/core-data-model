@@ -26,6 +26,7 @@ from app.core.synthetic_payroll import (
     Scale,
     SyntheticDataError,
     Worker,
+    check_integrity,
     coverage,
     dataset_fingerprint,
     generate_dataset,
@@ -227,3 +228,50 @@ def test_the_volume_scale_makes_fifty_thousand_payslips_for_one_employer() -> No
     data = generate_dataset(SCALES["volume"], 450)
     assert len(data.employers) == 1
     assert len(data.workers) == len(data.payslips) == 50_000
+
+
+def smoke() -> Dataset:
+    return generate_dataset(SMOKE, 450)
+
+
+def test_the_volume_dataset_is_sound() -> None:
+    assert check_integrity(generate_dataset(SCALES["volume"], 450)) == []
+
+
+def test_the_smoke_dataset_is_sound() -> None:
+    assert check_integrity(smoke()) == []
+
+
+def test_a_payslip_that_does_not_add_up_is_caught() -> None:
+    data = smoke()
+    first = replace(data.payslips[0], net_pay=data.payslips[0].net_pay + 1)
+    bad = replace(data, payslips=(first, *data.payslips[1:]))
+    assert any("does not add up" in p for p in check_integrity(bad))
+
+
+def test_real_looking_names_emails_and_ni_numbers_are_caught() -> None:
+    data = smoke()
+    first = data.workers[0]
+    for change, message in (
+        ({"name": "Jane Smith"}, "not a placeholder"),
+        ({"email": "jane@example.com"}, "real-looking email"),
+        ({"ni_number": "AB123456C"}, "could be real"),
+    ):
+        bad = replace(data, workers=(replace(first, **change), *data.workers[1:]))
+        assert any(message in p for p in check_integrity(bad)), message
+
+
+def test_duplicate_identifiers_and_missing_contracts_are_caught() -> None:
+    data = smoke()
+    twice = replace(data, workers=(data.workers[0], *data.workers))
+    assert "worker identifiers are not unique" in check_integrity(twice)
+    fewer = replace(data, contracts=data.contracts[1:])
+    assert "contracts do not match workers one to one" in check_integrity(fewer)
+
+
+def test_a_payslip_in_another_employers_run_is_caught() -> None:
+    data = smoke()
+    other = next(r for r in data.pay_runs if r.employer_id != data.payslips[0].run_id[:7])
+    moved = replace(data.payslips[0], run_id=other.run_id)
+    bad = replace(data, payslips=(moved, *data.payslips[1:]))
+    assert any("another employer" in p for p in check_integrity(bad))

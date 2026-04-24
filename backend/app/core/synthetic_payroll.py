@@ -391,3 +391,46 @@ def missing_coverage(dataset: Dataset) -> list[str]:
         for value in values
         if not seen[field].get(value)
     ]
+
+
+def check_integrity(dataset: Dataset) -> list[str]:
+    """Problems that would make the dataset misleading; empty when it is sound.
+
+    Checks identifiers are unique, every record points at one that exists, payslips add
+    up, and nothing looks like real personal data.
+    """
+    problems: list[str] = []
+    employer_ids = {e.employer_id for e in dataset.employers}
+    worker_ids = {w.worker_id for w in dataset.workers}
+    run_ids = {r.run_id for r in dataset.pay_runs}
+    for label, ids, total in (
+        ("employer", employer_ids, len(dataset.employers)),
+        ("worker", worker_ids, len(dataset.workers)),
+        ("pay run", run_ids, len(dataset.pay_runs)),
+        ("payslip", {p.payslip_id for p in dataset.payslips}, len(dataset.payslips)),
+        ("NI number", {w.ni_number for w in dataset.workers}, len(dataset.workers)),
+    ):
+        if len(ids) != total:
+            problems.append(f"{label} identifiers are not unique")
+    if any(w.employer_id not in employer_ids for w in dataset.workers):
+        problems.append("a worker points at an employer that does not exist")
+    if {c.worker_id for c in dataset.contracts} != worker_ids:
+        problems.append("contracts do not match workers one to one")
+    runs = {r.run_id: r for r in dataset.pay_runs}
+    by_worker = {w.worker_id: w for w in dataset.workers}
+    for slip in dataset.payslips:
+        run, worker = runs.get(slip.run_id), by_worker.get(slip.worker_id)
+        if run is None or worker is None:
+            problems.append(f"payslip {slip.payslip_id} points at a missing run or worker")
+        elif run.employer_id != worker.employer_id or run.pay_frequency != worker.pay_frequency:
+            problems.append(f"payslip {slip.payslip_id} is in another employer or frequency's run")
+        if slip.gross_pay - slip.tax - slip.employee_ni - slip.other_deductions != slip.net_pay:
+            problems.append(f"payslip {slip.payslip_id} does not add up")
+    for worker in dataset.workers:
+        if not worker.name.startswith("Synthetic "):
+            problems.append(f"worker {worker.worker_id} has a name that is not a placeholder")
+        if not worker.email.endswith("@" + SYNTHETIC_EMAIL_DOMAIN):
+            problems.append(f"worker {worker.worker_id} has a real-looking email")
+        if not worker.ni_number.startswith(SYNTHETIC_NI_PREFIX):
+            problems.append(f"worker {worker.worker_id} has an NI number that could be real")
+    return problems
