@@ -167,3 +167,75 @@ class Payslip:
     employee_ni: Decimal
     other_deductions: Decimal
     net_pay: Decimal
+
+
+#: Share of workers on each category when the category is not forced for coverage.
+_CATEGORY_WEIGHTS: dict[str, int] = {
+    "A": 80, "B": 1, "C": 4, "D": 1, "E": 1, "F": 1, "H": 3, "I": 1, "J": 3, "K": 1,
+    "L": 1, "M": 3, "N": 1, "S": 1, "V": 1, "Z": 2,
+}
+_FREQUENCY_WEIGHTS = {"weekly": 20, "fortnightly": 10, "four_weekly": 5, "monthly": 65}
+_TYPE_WEIGHTS = {
+    "standard": 80, "basic_rate": 3, "higher_rate": 1, "additional_rate": 1,
+    "zero_allowance": 4, "no_tax": 1, "k_code": 2, "scottish": 6, "welsh": 4,
+}
+
+
+def _forced_or_weighted(
+    rng: random.Random, position: int, choices: tuple[str, ...], weights: dict[str, int]
+) -> str:
+    """The ``position``-th choice while there are some left to show, then a weighted pick.
+
+    The forced picks are what guarantee coverage; the weighted picks make the rest
+    look like a real workforce, mostly standard codes and category A.
+    """
+    if position < len(choices):
+        return choices[position]
+    return rng.choices(choices, [weights[c] for c in choices])[0]
+
+
+def _birth_date(rng: random.Random, category: str) -> date:
+    """A birth date whose age fits the category: C over pension age, M and H young."""
+    if category == "C":
+        age = rng.randint(STATE_PENSION_AGE, 80)
+    elif category in ("M", "H"):
+        age = rng.randint(16, 20)
+    else:
+        age = rng.randint(21, STATE_PENSION_AGE - 1)
+    return date(TAX_YEAR_START.year - age, rng.randint(1, 12), rng.randint(1, 28))
+
+
+def make_worker(
+    rng: random.Random, seed: int, employer_id: str, index: int, global_index: int
+) -> tuple[Worker, Contract]:
+    """One worker and their contract. ``global_index`` is unique across the dataset."""
+    category = _forced_or_weighted(rng, global_index, CATEGORIES, _CATEGORY_WEIGHTS)
+    code_type = _forced_or_weighted(rng, global_index, tuple(TAX_CODE_TYPES), _TYPE_WEIGHTS)
+    frequency = _forced_or_weighted(rng, global_index, tuple(PAY_FREQUENCIES), _FREQUENCY_WEIGHTS)
+    is_director = index == 0 or rng.random() < 0.02
+    number = f"{(global_index * 7919 + seed) % 10**6:06d}"
+    suffix = "ABCD"[(global_index // 10**6) % 4]
+    ordinal = global_index + 1
+    worker = Worker(
+        worker_id=f"W{ordinal:07d}",
+        employer_id=employer_id,
+        employee_number=f"E{index + 1:05d}",
+        name=f"Synthetic Worker {ordinal:07d}",
+        email=f"worker{ordinal:07d}@{SYNTHETIC_EMAIL_DOMAIN}",
+        ni_number=f"{SYNTHETIC_NI_PREFIX}{number}{suffix}",
+        date_of_birth=_birth_date(rng, category),
+        tax_code=rng.choice(TAX_CODE_TYPES[code_type]),
+        tax_code_type=code_type,
+        ni_category=category,
+        pay_frequency=frequency,
+        is_director=is_director,
+        over_state_pension_age=category == "C",
+    )
+    low, high = (60_000, 150_000) if is_director else (12_000, 90_000)
+    contract = Contract(
+        worker_id=worker.worker_id,
+        start_date=TAX_YEAR_START - timedelta(days=rng.randint(30, 3650)),
+        annual_salary=Decimal(rng.randrange(low, high, 500)).quantize(Decimal("0.01")),
+        hours_per_week=rng.choice((16, 24, 37, 40)),
+    )
+    return worker, contract
