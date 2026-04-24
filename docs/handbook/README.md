@@ -40,6 +40,8 @@ changes.
 | [Scottish and Welsh income tax bands](./devolved-income-tax.md) | Data Analyst | PLAT |
 | [Devolved income tax bands (CSV)](./devolved-income-tax-bands.csv) | Data Analyst | PLAT |
 | [Devolved income tax example (CSV)](./devolved-income-tax-example.csv) | Data Analyst | PLAT |
+| [Synthetic payroll dataset for performance and volume testing](./synthetic-payroll-dataset.md) | Data Analyst | M11 |
+| [Synthetic payroll workers example (CSV)](./synthetic-payroll-workers-example.csv) | Data Analyst | M11 |
 
 Add a row when you add a document. If a handbook page and a numbered
 deliverable disagree, the deliverable is the contract and the handbook is
