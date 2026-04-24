@@ -370,7 +370,7 @@ def coverage(dataset: Dataset) -> dict[str, dict[str, int]]:
         "pay_frequency": dict(Counter(w.pay_frequency for w in dataset.workers)),
         "director": {"yes": sum(1 for w in dataset.workers if w.is_director)},
         "over_state_pension_age": {
-            "yes": sum(1 for w in dataset.workers if w.is_director)
+            "yes": sum(1 for w in dataset.workers if w.over_state_pension_age)
         },
     }
 
