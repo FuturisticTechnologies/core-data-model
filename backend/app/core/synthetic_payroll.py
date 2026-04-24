@@ -239,3 +239,55 @@ def make_worker(
         hours_per_week=rng.choice((16, 24, 37, 40)),
     )
     return worker, contract
+
+
+def _period_dates(frequency: str, number: int) -> tuple[date, date]:
+    """Start and end of the ``number``-th period (from zero) of a frequency in the tax year."""
+    if frequency == "monthly":
+        month = TAX_YEAR_START.month - 1 + number
+        start = date(TAX_YEAR_START.year + month // 12, month % 12 + 1, TAX_YEAR_START.day)
+        month += 1
+        following = date(TAX_YEAR_START.year + month // 12, month % 12 + 1, TAX_YEAR_START.day)
+        return start, following - timedelta(days=1)
+    step = {"weekly": 7, "fortnightly": 14, "four_weekly": 28}[frequency]
+    start = TAX_YEAR_START + timedelta(days=step * number)
+    return start, start + timedelta(days=step - 1)
+
+
+def make_pay_run(employer_id: str, frequency: str, number: int) -> PayRun:
+    start, end = _period_dates(frequency, number)
+    return PayRun(
+        run_id=f"{employer_id}-{frequency}-{number + 1:02d}",
+        employer_id=employer_id,
+        pay_frequency=frequency,
+        period_number=number + 1,
+        period_start=start,
+        period_end=end,
+        payment_date=end,
+    )
+
+
+_ALLOWANCE = Decimal("12570")
+_TAX_RATE = Decimal("0.20")
+_NI_RATE = Decimal("0.08")
+_PENSION_RATE = Decimal("0.05")
+
+
+def make_payslip(run: PayRun, worker: Worker, contract: Contract, ordinal: int) -> Payslip:
+    """An illustrative payslip whose figures add up: gross less tax, NI and other is net."""
+    periods = PAY_FREQUENCIES[run.pay_frequency]
+    gross = money(contract.annual_salary / periods)
+    free_pay = money(_ALLOWANCE / periods)
+    tax = money(max(gross - free_pay, Decimal(0)) * _TAX_RATE)
+    ni = Decimal(0) if worker.ni_category == "C" else money(max(gross - free_pay, 0) * _NI_RATE)
+    other = money(gross * _PENSION_RATE) if ordinal % 3 else money(0)
+    return Payslip(
+        payslip_id=f"{run.run_id}-{worker.worker_id}",
+        run_id=run.run_id,
+        worker_id=worker.worker_id,
+        gross_pay=gross,
+        tax=tax,
+        employee_ni=money(ni),
+        other_deductions=other,
+        net_pay=money(gross - tax - ni - other),
+    )

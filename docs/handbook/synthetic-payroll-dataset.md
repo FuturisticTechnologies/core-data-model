@@ -61,3 +61,35 @@ Nothing depends on the time or the machine: dates run from a fixed tax year star
 
 `check_integrity` tests all three of the name, NI number and email rules on every
 worker, and reports any that break them.
+
+## 5. A mixed workforce
+
+The first workers of a dataset are **forced** to show each value once, so coverage
+does not depend on luck. The rest are weighted to look like a real workforce, mostly
+standard codes, category A and monthly pay.
+
+| Mix | Values |
+|---|---|
+| NI category | All 16 in the catalogue: A B C D E F H I J K L M N S V Z |
+| Tax code type | standard (`1257L`, `1100L`, `1257M`, `1257N`), basic rate `BR`, higher `D0`, additional `D1`, zero allowance `0T`, no tax `NT`, `K` codes, Scottish `S` codes, Welsh `C` codes |
+| Pay frequency | weekly, fortnightly, four-weekly, monthly |
+| Directors | The first worker of every employer, and about 2% of the rest |
+| Over State Pension age | Every worker in category C, aged 67 or more |
+
+Ages fit the category: category C workers are 67 to 80, categories M and H are 16 to 20,
+and the rest 21 to 66. State Pension age is between 66 and 67 for people working now, so
+67 or more is over it on every schedule.
+
+`coverage` counts workers in each group and `missing_coverage` lists anything
+absent, for example `ni_category D`. The acceptance test is that the list is empty
+for the smoke dataset.
+
+## 6. Payslip figures are illustrative
+
+Each payslip adds up: gross less tax, employee NI and other deductions is net. The
+figures use a flat 20% tax above the free pay, 8% NI above the same figure (nil for
+category C) and a 5% other deduction for two workers in three. They exist so that
+the rows are internally consistent and have realistic volume.
+
+**They are not payroll results.** Do not use them to check the calculation engine;
+use the engine's own tests for that.

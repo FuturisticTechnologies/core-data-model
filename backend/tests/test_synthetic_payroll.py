@@ -25,6 +25,8 @@ from app.core.synthetic_payroll import (
     Scale,
     SyntheticDataError,
     Worker,
+    make_pay_run,
+    make_payslip,
     make_worker,
 )
 
@@ -120,3 +122,48 @@ def test_salaries_are_in_range_and_directors_earn_more() -> None:
 
 def test_the_same_stream_gives_the_same_worker() -> None:
     assert worker_at(7, seed=9) == worker_at(7, seed=9)
+
+
+def monthly_worker(category: str = "A", salary: str = "30000") -> tuple[Worker, Contract]:
+    worker = replace(worker_at(0)[0], ni_category=category, pay_frequency="monthly")
+    return worker, Contract(worker.worker_id, date(2020, 1, 6), D(salary), 37)
+
+
+def test_pay_periods_run_from_the_start_of_the_tax_year() -> None:
+    first = make_pay_run("ER00001", "monthly", 0)
+    assert (first.period_start, first.period_end) == (date(2026, 4, 6), date(2026, 5, 5))
+    last = make_pay_run("ER00001", "monthly", 11)
+    assert (last.period_start, last.period_end) == (date(2027, 3, 6), date(2027, 4, 5))
+    week = make_pay_run("ER00001", "weekly", 51)
+    assert week.period_end == date(2027, 4, 4)
+    assert make_pay_run("ER00001", "fortnightly", 25).period_end == date(2027, 4, 4)
+    assert make_pay_run("ER00001", "four_weekly", 12).period_end == date(2027, 4, 4)
+    assert first.run_id == "ER00001-monthly-01" and first.payment_date == first.period_end
+
+
+def test_a_payslip_adds_up_and_has_the_expected_figures() -> None:
+    worker, contract = monthly_worker()
+    slip = make_payslip(make_pay_run("ER00001", "monthly", 0), worker, contract, 1)
+    assert (slip.gross_pay, slip.tax, slip.employee_ni) == (D("2500.00"), D("290.50"), D("116.20"))
+    assert slip.other_deductions == D("125.00")
+    assert slip.net_pay == D("1968.30")
+    assert slip.payslip_id == f"ER00001-monthly-01-{worker.worker_id}"
+
+
+def test_every_third_worker_has_no_other_deduction() -> None:
+    worker, contract = monthly_worker()
+    slip = make_payslip(make_pay_run("ER00001", "monthly", 0), worker, contract, 3)
+    assert slip.other_deductions == D("0.00") and slip.net_pay == D("2093.30")
+
+
+def test_category_c_pays_no_employee_ni() -> None:
+    worker, contract = monthly_worker(category="C")
+    slip = make_payslip(make_pay_run("ER00001", "monthly", 0), worker, contract, 3)
+    assert slip.employee_ni == D("0.00")
+
+
+def test_pay_below_the_free_pay_has_no_tax_or_ni() -> None:
+    worker, contract = monthly_worker(salary="6000")
+    slip = make_payslip(make_pay_run("ER00001", "monthly", 0), worker, contract, 3)
+    assert (slip.tax, slip.employee_ni) == (D("0.00"), D("0.00"))
+    assert slip.net_pay == slip.gross_pay == D("500.00")
