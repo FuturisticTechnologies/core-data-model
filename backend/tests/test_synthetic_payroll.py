@@ -172,3 +172,58 @@ def test_pay_below_the_free_pay_has_no_tax_or_ni() -> None:
     slip = make_payslip(make_pay_run("ER00001", "monthly", 0), worker, contract, 3)
     assert (slip.tax, slip.employee_ni) == (D("0.00"), D("0.00"))
     assert slip.net_pay == slip.gross_pay == D("500.00")
+
+
+def test_the_same_seed_always_gives_the_same_dataset() -> None:
+    first = dataset_fingerprint(generate_dataset(SMOKE, 450))
+    assert first == dataset_fingerprint(generate_dataset(SMOKE, 450))
+    assert len(first) == 64
+
+
+def test_a_different_seed_gives_a_different_dataset() -> None:
+    assert dataset_fingerprint(generate_dataset(SMOKE, 1)) != dataset_fingerprint(
+        generate_dataset(SMOKE, 2)
+    )
+
+
+def test_adding_employers_does_not_change_the_ones_already_generated() -> None:
+    small = generate_dataset(Scale("a", 2, 40, 1), 7)
+    large = generate_dataset(Scale("b", 3, 40, 1), 7)
+    assert small.workers == large.workers[:80]
+    assert small.contracts == large.contracts[:80]
+    assert small.employers == large.employers[:2]
+
+
+def test_the_counts_match_the_scale() -> None:
+    data = generate_dataset(SMOKE, 450)
+    assert len(data.employers) == 2
+    assert len(data.workers) == len(data.contracts) == 80
+    assert len(data.payslips) == SMOKE.payslips == 160
+    assert {r.pay_frequency for r in data.pay_runs} == set(PAY_FREQUENCIES)
+
+
+def test_the_smoke_dataset_covers_every_category_code_type_and_frequency() -> None:
+    data = generate_dataset(SMOKE, 450)
+    assert missing_coverage(data) == []
+    seen = coverage(data)
+    assert set(seen["ni_category"]) == set(CATEGORIES)
+    assert set(seen["tax_code_type"]) == set(TAX_CODE_TYPES)
+    assert seen["director"]["yes"] >= 2 and seen["over_state_pension_age"]["yes"] >= 1
+
+
+def test_a_gap_in_coverage_is_named() -> None:
+    data = generate_dataset(SMOKE, 450)
+    without_d = replace(data, workers=tuple(w for w in data.workers if w.ni_category != "D"))
+    assert "ni_category D" in missing_coverage(without_d)
+
+
+def test_the_seed_must_be_a_whole_number() -> None:
+    for bad in ("450", 4.5, True):
+        with pytest.raises(SyntheticDataError, match="seed"):
+            generate_dataset(SMOKE, bad)  # type: ignore[arg-type]
+
+
+def test_the_volume_scale_makes_fifty_thousand_payslips_for_one_employer() -> None:
+    data = generate_dataset(SCALES["volume"], 450)
+    assert len(data.employers) == 1
+    assert len(data.workers) == len(data.payslips) == 50_000
