@@ -434,3 +434,71 @@ def check_integrity(dataset: Dataset) -> list[str]:
         if not worker.ni_number.startswith(SYNTHETIC_NI_PREFIX):
             problems.append(f"worker {worker.worker_id} has an NI number that could be real")
     return problems
+
+
+WORKER_COLUMNS: tuple[str, ...] = (
+    "worker_id",
+    "employer_id",
+    "employee_number",
+    "ni_number",
+    "date_of_birth",
+    "tax_code",
+    "tax_code_type",
+    "ni_category",
+    "pay_frequency",
+    "is_director",
+    "over_state_pension_age",
+    "annual_salary",
+)
+
+
+def worker_rows(dataset: Dataset) -> list[dict[str, str]]:
+    """One row per worker, with the contract salary, as text ready for the finance CSV."""
+    salary = {c.worker_id: c.annual_salary for c in dataset.contracts}
+    return [
+        {
+            "worker_id": w.worker_id,
+            "employer_id": w.employer_id,
+            "employee_number": w.employee_number,
+            "ni_number": w.ni_number,
+            "date_of_birth": w.date_of_birth.isoformat(),
+            "tax_code": w.tax_code,
+            "tax_code_type": w.tax_code_type,
+            "ni_category": w.ni_category,
+            "pay_frequency": w.pay_frequency,
+            "is_director": "yes" if w.is_director else "no",
+            "over_state_pension_age": "yes" if w.over_state_pension_age else "no",
+            "annual_salary": fixed(salary[w.worker_id]),
+        }
+        for w in dataset.workers
+    ]
+
+
+def workers_csv(dataset: Dataset) -> bytes:
+    """The workers as the shared finance CSV (UTF-8 with BOM, every field quoted)."""
+    return csv_bytes(WORKER_COLUMNS, worker_rows(dataset))
+
+
+__all__ = [
+    "MINIMUM_WORKERS",
+    "PAYSLIPS_PER_HOUR_TARGET",
+    "PAY_FREQUENCIES",
+    "SCALES",
+    "TAX_CODE_TYPES",
+    "WORKER_COLUMNS",
+    "Contract",
+    "Dataset",
+    "Employer",
+    "PayRun",
+    "Payslip",
+    "Scale",
+    "SyntheticDataError",
+    "Worker",
+    "check_integrity",
+    "coverage",
+    "dataset_fingerprint",
+    "generate_dataset",
+    "missing_coverage",
+    "worker_rows",
+    "workers_csv",
+]

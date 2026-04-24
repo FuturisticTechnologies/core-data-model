@@ -93,3 +93,54 @@ the rows are internally consistent and have realistic volume.
 
 **They are not payroll results.** Do not use them to check the calculation engine;
 use the engine's own tests for that.
+
+## 7. Integrity checks
+
+`check_integrity` returns a list of problems and an empty list means the dataset is
+sound. It checks:
+
+- employer, worker, pay run, payslip and NI number identifiers are unique;
+- every worker points at an employer that exists, and contracts match workers one to one;
+- every payslip points at a real run and worker, in the same employer and pay
+  frequency;
+- every payslip adds up;
+- the placeholder rules in section 4.
+
+## 8. Workers file
+
+`worker_rows` and `workers_csv` give the workers as the shared finance CSV (UTF-8
+with a byte-order mark, every field quoted, LF line endings). The worked example is
+the 16-worker dataset with seed 450, which shows every NI category.
+
+| Column | Meaning |
+|---|---|
+| `worker_id` | Unique worker identifier, `W` and seven digits |
+| `employer_id` | Employer the worker belongs to |
+| `employee_number` | Employee number within the employer |
+| `ni_number` | Synthetic NI number, always `QQ`-prefixed |
+| `date_of_birth` | ISO date, consistent with the category |
+| `tax_code` | Tax code applied |
+| `tax_code_type` | Group of the tax code (standard, basic_rate, scottish, ...) |
+| `ni_category` | NI category letter |
+| `pay_frequency` | weekly, fortnightly, four_weekly or monthly |
+| `is_director` | `yes` or `no` |
+| `over_state_pension_age` | `yes` or `no` |
+| `annual_salary` | Contract salary, two decimal places |
+
+## 9. Known gaps
+
+1. **No timing is measured here.** The generator builds the data and checks its
+   shape. Measuring payslips per hour needs the pay run engine and a database.
+2. **The volume preset is built in memory.** About 50,000 workers and payslips is
+   comfortable; a much larger scale should be streamed to files by employer.
+3. **Directors are only flagged.** Their annual earnings period NI is not modelled.
+4. **One tax year.** Only 2026/27 periods are generated.
+5. **Acceptance criteria text for AC-15 was not available** in the requirements,
+   so the mix follows the NI category catalogue and the tax code types in the
+   [tax code history](./tax-code-history.md) and [devolved income tax](./devolved-income-tax.md) pages.
+
+## 10. Acceptance
+
+- The same seed always produces the same dataset.
+- No value in the dataset is derived from real personal data.
+- The dataset covers every NI category and tax code type named above.

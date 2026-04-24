@@ -20,6 +20,7 @@ from app.core.synthetic_payroll import (
     PAYSLIPS_PER_HOUR_TARGET,
     SCALES,
     TAX_CODE_TYPES,
+    WORKER_COLUMNS,
     Contract,
     Dataset,
     Employer,
@@ -34,6 +35,8 @@ from app.core.synthetic_payroll import (
     make_payslip,
     make_worker,
     missing_coverage,
+    worker_rows,
+    workers_csv,
 )
 
 D = Decimal
@@ -275,3 +278,36 @@ def test_a_payslip_in_another_employers_run_is_caught() -> None:
     moved = replace(data.payslips[0], run_id=other.run_id)
     bad = replace(data, payslips=(moved, *data.payslips[1:]))
     assert any("another employer" in p for p in check_integrity(bad))
+
+
+def example_data() -> Dataset:
+    return generate_dataset(Scale("example", 1, MINIMUM_WORKERS, 1), 450)
+
+
+def example_bytes() -> bytes:
+    return workers_csv(example_data())
+
+
+def test_worker_rows_have_the_columns_and_a_row_per_worker() -> None:
+    rows = worker_rows(example_data())
+    assert len(rows) == MINIMUM_WORKERS
+    assert all(tuple(row) == WORKER_COLUMNS for row in rows)
+    assert {r["is_director"] for r in rows} <= {"yes", "no"}
+
+
+def test_the_workers_file_is_utf8_with_a_bom() -> None:
+    assert example_bytes().startswith(b"\xef\xbb\xbf")
+
+
+def test_worked_example_is_what_the_generator_produces() -> None:
+    assert (HANDBOOK / "synthetic-payroll-workers-example.csv").read_bytes() == example_bytes()
+
+
+def test_the_example_covers_every_ni_category() -> None:
+    assert not [m for m in missing_coverage(example_data()) if m.startswith("ni_category")]
+
+
+def test_the_handbook_page_names_every_worker_column() -> None:
+    page = (HANDBOOK / "synthetic-payroll-dataset.md").read_text(encoding="utf-8")
+    for column in WORKER_COLUMNS:
+        assert f"`{column}`" in page, column
