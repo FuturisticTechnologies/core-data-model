@@ -67,3 +67,49 @@ over mean demand):
 The page shows the nine-cell matrix (AX to CZ) as a count of SKUs, with every cell
 present even when empty. The counts add up to the number of SKUs, and a SKU listed
 twice is refused.
+
+## 3. Funnel
+
+Stages are given in order, for example visit, product view, add to cart, checkout,
+paid. Each stage is the number that **reached** it.
+
+| Measure | Definition |
+|---|---|
+| Conversion from previous | stage count over the previous stage's count |
+| Conversion from first | stage count over the first stage's count |
+| Drop-off | previous count minus this count |
+| Drop-off percent | drop-off over the previous count |
+
+Rates are two-place percentages, half up. A stage after an empty stage has no rate
+(blank, not 0%). A stage **larger than the one before** is refused: it means the
+stages count different things, and any conversion over 100% would mislead.
+
+## 4. Payment success, both denominators
+
+Success is shown two ways for each gateway, and each is labelled with what it is a
+share of.
+
+| Measure | Basis | Answers |
+|---|---|---|
+| Success rate | **percent of attempts** | How often does a payment try succeed? Every retry counts |
+| Success rate | **percent of orders** | How many orders that tried this gateway were paid through it? A retry that works counts once |
+
+The two differ whenever customers retry. One order with a failed attempt and then a
+successful one is 50% of attempts and 100% of orders. Showing only one would hide
+either the friction (attempts) or the outcome (orders).
+
+An order that tried two gateways counts once in each gateway's order figures: a
+failure on the first and a success on the second is 0% of orders for the first and
+100% for the second.
+
+## 5. Returns and cancellations
+
+Each record is an order, a kind (`return` or `cancellation`) and a reason.
+
+- **By reason:** the count for each reason, and its share **of its own kind**,
+  biggest first. A blank reason is kept as `unspecified`, never dropped.
+- **Rates:** returns and cancellations as a share **of all orders**.
+
+Reason counts add up to the kind total. The same order cannot be recorded twice for
+the same kind, and a kind with more records than orders is refused, so a rate cannot
+pass 100%.

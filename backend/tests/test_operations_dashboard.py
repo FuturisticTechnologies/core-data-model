@@ -10,12 +10,16 @@ from pathlib import Path
 
 import pytest
 from app.core.operations_dashboard import (
+    EXPORT_COLUMNS,
     DashboardError,
     OrderException,
     PaymentAttempt,
     StockItem,
     abc_classes,
+    build_operations_dashboard,
     exception_summary,
+    export_csv,
+    export_rows,
     funnel,
     payment_success,
     percent,
@@ -236,3 +240,46 @@ def test_more_exceptions_than_orders_and_double_records_are_refused() -> None:
 
 def test_no_orders_gives_no_rate() -> None:
     assert exception_summary([], 0).rate_of_orders == {"return": None, "cancellation": None}
+
+
+def dashboard():
+    return build_operations_dashboard(stock_items(), STAGES, attempts(), exceptions(), 200)
+
+
+def test_the_dashboard_has_all_four_sections() -> None:
+    page = dashboard()
+    assert page.stock.total == 4 and len(page.funnel) == 5
+    assert len(page.payments) == 2 and page.exceptions.total_orders == 200
+
+
+def test_any_section_with_bad_input_stops_the_page() -> None:
+    with pytest.raises(DashboardError):
+        build_operations_dashboard(
+            stock_items(), [("a", 1), ("b", 2)], attempts(), exceptions(), 200
+        )
+
+
+def test_every_rate_row_says_what_it_is_a_share_of() -> None:
+    rows = export_rows(dashboard())
+    words = ("rate", "conversion", "share")
+    rates = [r for r in rows if any(w in r["measure"] for w in words)]
+    assert rates and all(r["basis"].startswith("percent of") for r in rates)
+    both = [
+        r for r in rows
+        if (r["section"], r["group"], r["measure"]) == ("payments", "card_a", "success_rate")
+    ]
+    assert [r["basis"] for r in both] == ["percent of attempts", "percent of orders"]
+
+
+def test_export_file_is_utf8_with_a_bom_and_the_columns_in_order() -> None:
+    data = export_csv(dashboard())
+    assert data.startswith(b"\xef\xbb\xbf")
+    assert data.decode("utf-8-sig").splitlines()[0] == ",".join(f'"{c}"' for c in EXPORT_COLUMNS)
+
+
+def example_bytes() -> bytes:
+    return export_csv(dashboard())
+
+
+def test_worked_example_is_what_the_dashboard_produces() -> None:
+    assert (HANDBOOK / "operations-dashboard-example.csv").read_bytes() == example_bytes()

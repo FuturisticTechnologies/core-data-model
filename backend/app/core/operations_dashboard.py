@@ -308,3 +308,104 @@ def exception_summary(exceptions: list[OrderException], total_orders: int) -> Ex
         rate_of_orders={kind: percent(totals[kind], total_orders) for kind in KINDS},
         reasons=reasons,
     )
+
+
+@dataclass(frozen=True)
+class OperationsDashboard:
+    stock: StockHealth
+    funnel: tuple[FunnelStage, ...]
+    payments: tuple[GatewaySuccess, ...]
+    exceptions: ExceptionSummary
+
+
+def build_operations_dashboard(
+    stock_items: list[StockItem],
+    funnel_stages: list[tuple[str, int]],
+    payment_attempts: list[PaymentAttempt],
+    exceptions: list[OrderException],
+    total_orders: int,
+) -> OperationsDashboard:
+    """All four sections. Any section with bad input stops the page rather than showing a gap."""
+    return OperationsDashboard(
+        stock=stock_health(stock_items),
+        funnel=tuple(funnel(funnel_stages)),
+        payments=tuple(payment_success(payment_attempts)),
+        exceptions=exception_summary(exceptions, total_orders),
+    )
+
+
+EXPORT_COLUMNS: tuple[str, ...] = ("section", "group", "measure", "value", "basis")
+
+
+def _text_of(value: Any) -> str:
+    return "" if value is None else str(value)
+
+
+def export_rows(dashboard: OperationsDashboard) -> list[dict[str, str]]:
+    """The dashboard as long-format rows. ``basis`` says what each rate is a share of."""
+    rows: list[dict[str, str]] = []
+
+    def add(section: str, group: str, measure: str, value: Any, basis: str = "") -> None:
+        rows.append(
+            {"section": section, "group": group, "measure": measure,
+             "value": _text_of(value), "basis": basis}
+        )
+
+    stock = dashboard.stock
+    add("stock", "all", "skus", stock.total, "skus")
+    add("stock", "all", "below_reorder", len(stock.below_reorder), "skus")
+    add("stock", "all", "overstock", len(stock.overstock), "skus")
+    add("stock", "all", "healthy", stock.healthy, "skus")
+    for cell, count in stock.abc_xyz.items():
+        add("stock", cell, "skus_in_abc_xyz", count, "skus")
+    for stage in dashboard.funnel:
+        add("funnel", stage.stage, "count", stage.count, "sessions")
+        add("funnel", stage.stage, "conversion_from_previous", stage.conversion_from_previous,
+            "percent of previous stage")
+        add("funnel", stage.stage, "drop_off", stage.drop_off, "sessions")
+    for pay in dashboard.payments:
+        add("payments", pay.gateway, "attempts", pay.attempts, "attempts")
+        add("payments", pay.gateway, "success_rate", pay.success_rate_of_attempts,
+            "percent of attempts")
+        add("payments", pay.gateway, "orders", pay.orders, "orders")
+        add("payments", pay.gateway, "success_rate", pay.success_rate_of_orders,
+            "percent of orders")
+    summary = dashboard.exceptions
+    for kind in KINDS:
+        add("exceptions", kind, "count", summary.totals[kind], "orders")
+        add("exceptions", kind, "rate", summary.rate_of_orders[kind], "percent of all orders")
+    for share in summary.reasons:
+        add("exceptions", share.kind, f"reason:{share.reason}", share.count, "orders")
+        add("exceptions", share.kind, f"reason:{share.reason}:share", share.share_of_kind,
+            f"percent of {share.kind}s")
+    return rows
+
+
+def export_csv(dashboard: OperationsDashboard) -> bytes:
+    """The dashboard as the shared finance CSV (UTF-8 with BOM, every field quoted)."""
+    return csv_bytes(EXPORT_COLUMNS, export_rows(dashboard))
+
+
+__all__ = [
+    "EXPORT_COLUMNS",
+    "DashboardError",
+    "ExceptionSummary",
+    "FunnelStage",
+    "GatewaySuccess",
+    "OperationsDashboard",
+    "OrderException",
+    "PaymentAttempt",
+    "StockHealth",
+    "StockItem",
+    "abc_classes",
+    "build_operations_dashboard",
+    "exception_summary",
+    "export_csv",
+    "export_rows",
+    "funnel",
+    "payment_success",
+    "percent",
+    "stock_health",
+    "stock_status",
+    "xyz_class",
+]
