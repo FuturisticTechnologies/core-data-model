@@ -11,9 +11,11 @@ from pathlib import Path
 import pytest
 from app.core.operations_dashboard import (
     DashboardError,
+    PaymentAttempt,
     StockItem,
     abc_classes,
     funnel,
+    payment_success,
     percent,
     stock_health,
     stock_status,

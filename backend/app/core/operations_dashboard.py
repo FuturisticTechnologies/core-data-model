@@ -190,3 +190,59 @@ def funnel(stages: list[tuple[str, int]]) -> list[FunnelStage]:
         first = count if first is None else first
         previous = count
     return result
+
+
+@dataclass(frozen=True)
+class PaymentAttempt:
+    order_id: str
+    gateway: str
+    succeeded: bool
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "order_id", _text("order_id", self.order_id))
+        object.__setattr__(self, "gateway", _text("gateway", self.gateway))
+        if not isinstance(self.succeeded, bool):
+            raise DashboardError("succeeded must be true or false")
+
+
+@dataclass(frozen=True)
+class GatewaySuccess:
+    """Payment success for one gateway, with both denominators labelled.
+
+    ``success_rate_of_attempts`` is successful attempts over all attempts, so a retry
+    counts against the gateway each time. ``success_rate_of_orders`` is orders paid
+    through the gateway over orders that tried it, so a retry that works counts once.
+    """
+
+    gateway: str
+    attempts: int
+    successful_attempts: int
+    orders: int
+    orders_paid: int
+    success_rate_of_attempts: Decimal | None
+    success_rate_of_orders: Decimal | None
+
+
+def payment_success(attempts: list[PaymentAttempt]) -> list[GatewaySuccess]:
+    """Success by gateway, in name order. An order tried on two gateways counts in both."""
+    by_gateway: dict[str, list[PaymentAttempt]] = {}
+    for attempt in attempts:
+        by_gateway.setdefault(attempt.gateway, []).append(attempt)
+    result = []
+    for gateway in sorted(by_gateway):
+        group = by_gateway[gateway]
+        orders = [a.order_id for a in group]
+        paid = {a.order_id for a in group if a.succeeded}
+        wins = sum(1 for a in group if a.succeeded)
+        result.append(
+            GatewaySuccess(
+                gateway=gateway,
+                attempts=len(group),
+                successful_attempts=wins,
+                orders=len(orders),
+                orders_paid=len(paid),
+                success_rate_of_attempts=percent(wins, len(group)),
+                success_rate_of_orders=percent(len(paid), len(orders)),
+            )
+        )
+    return result
