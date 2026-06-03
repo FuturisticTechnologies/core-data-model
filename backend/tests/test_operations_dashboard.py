@@ -140,3 +140,45 @@ def test_funnel_needs_stages_with_distinct_names() -> None:
         funnel([])
     with pytest.raises(DashboardError, match="more than once"):
         funnel([("visit", 5), ("visit", 4)])
+
+
+def attempts() -> list[PaymentAttempt]:
+    rows = [
+        ("O1", "card_a", False), ("O1", "card_a", True), ("O2", "card_a", True),
+        ("O3", "card_a", False), ("O4", "card_a", False), ("O4", "card_a", False),
+        ("O5", "card_b", True), ("O6", "card_b", True), ("O7", "card_b", False),
+    ]
+    return [PaymentAttempt(*row) for row in rows]
+
+
+def test_each_gateway_shows_both_denominators() -> None:
+    a, b = payment_success(attempts())
+    assert (a.gateway, a.attempts, a.successful_attempts, a.success_rate_of_attempts) == (
+        "card_a", 6, 2, D("33.33")
+    )
+    assert (a.orders, a.orders_paid, a.success_rate_of_orders) == (4, 2, D("50.00"))
+    assert (b.attempts, b.orders) == (3, 3)
+    assert b.success_rate_of_attempts == b.success_rate_of_orders == D("66.67")
+
+
+def test_a_retry_that_works_counts_against_attempts_but_once_for_orders() -> None:
+    (only,) = payment_success([PaymentAttempt("O1", "g", False), PaymentAttempt("O1", "g", True)])
+    assert only.success_rate_of_attempts == D("50.00")
+    assert only.success_rate_of_orders == D("100.00")
+
+
+def test_an_order_tried_on_two_gateways_counts_in_both() -> None:
+    first, second = payment_success(
+        [PaymentAttempt("O1", "a", False), PaymentAttempt("O1", "b", True)]
+    )
+    assert first.orders == second.orders == 1
+    assert first.success_rate_of_orders == D("0.00")
+    assert second.success_rate_of_orders == D("100.00")
+
+
+def test_no_attempts_is_an_empty_list_and_bad_attempts_are_refused() -> None:
+    assert payment_success([]) == []
+    with pytest.raises(DashboardError, match="true or false"):
+        PaymentAttempt("O1", "g", "yes")  # type: ignore[arg-type]
+    with pytest.raises(DashboardError, match="order_id"):
+        PaymentAttempt(" ", "g", True)

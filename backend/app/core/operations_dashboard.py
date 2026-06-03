@@ -231,7 +231,7 @@ def payment_success(attempts: list[PaymentAttempt]) -> list[GatewaySuccess]:
     result = []
     for gateway in sorted(by_gateway):
         group = by_gateway[gateway]
-        orders = [a.order_id for a in group]
+        orders = {a.order_id for a in group}
         paid = {a.order_id for a in group if a.succeeded}
         wins = sum(1 for a in group if a.succeeded)
         result.append(
