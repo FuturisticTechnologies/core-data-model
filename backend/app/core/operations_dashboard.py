@@ -144,3 +144,49 @@ def stock_health(items: list[StockItem]) -> StockHealth:
         healthy=sum(1 for i in items if stock_status(i) == "healthy"),
         abc_xyz={a + x: matrix.get(a + x, 0) for a in "ABC" for x in "XYZ"},
     )
+
+
+@dataclass(frozen=True)
+class FunnelStage:
+    stage: str
+    count: int
+    conversion_from_previous: Decimal | None
+    conversion_from_first: Decimal | None
+    drop_off: int
+    drop_off_percent: Decimal | None
+
+
+def funnel(stages: list[tuple[str, int]]) -> list[FunnelStage]:
+    """Conversion and drop-off by stage, for stages given in order.
+
+    Each stage is the number that *reached* it, so a stage cannot be larger than the
+    one before. Where the data says otherwise the funnel is refused: a conversion above
+    100% means the stages count different things and any rate would mislead.
+    """
+    if not stages:
+        raise DashboardError("a funnel needs at least one stage")
+    names = [_text("stage", name) for name, _ in stages]
+    if len(set(names)) != len(names):
+        raise DashboardError("a funnel stage appears more than once")
+    result: list[FunnelStage] = []
+    first = previous = None
+    for name, raw in zip(names, (c for _, c in stages), strict=True):
+        count = _count(f"{name} count", raw)
+        if previous is not None and count > previous:
+            raise DashboardError(
+                f"{name} ({count}) is larger than the stage before it ({previous})"
+            )
+        drop = 0 if previous is None else previous - count
+        result.append(
+            FunnelStage(
+                stage=name,
+                count=count,
+                conversion_from_previous=None if previous is None else percent(count, previous),
+                conversion_from_first=None if first is None else percent(count, first),
+                drop_off=drop,
+                drop_off_percent=None if previous is None else percent(drop, previous),
+            )
+        )
+        first = count if first is None else first
+        previous = count
+    return result

@@ -13,6 +13,7 @@ from app.core.operations_dashboard import (
     DashboardError,
     StockItem,
     abc_classes,
+    funnel,
     percent,
     stock_health,
     stock_status,
@@ -103,3 +104,37 @@ def test_floats_and_negative_values_are_refused() -> None:
         StockItem("S", 1, 1, 2, 1.5, D(1), D(1))  # type: ignore[arg-type]
     with pytest.raises(DashboardError, match="zero or more"):
         item("S", 1, 1, 2, "-1", "1", "1")
+
+
+STAGES = [
+    ("visit", 1000), ("product_view", 600), ("add_to_cart", 200), ("checkout", 100), ("paid", 80)
+]
+
+
+def test_funnel_conversion_and_drop_off_by_stage() -> None:
+    rows = funnel(STAGES)
+    previous = [r.conversion_from_previous for r in rows]
+    assert previous == [None, D("60.00"), D("33.33"), D("50.00"), D("80.00")]
+    first = [r.conversion_from_first for r in rows]
+    assert first == [None, D("60.00"), D("20.00"), D("10.00"), D("8.00")]
+    assert [r.drop_off for r in rows] == [0, 400, 400, 100, 20]
+    percents = [r.drop_off_percent for r in rows]
+    assert percents == [None, D("40.00"), D("66.67"), D("50.00"), D("20.00")]
+
+
+def test_a_stage_with_nobody_gives_no_rate_for_the_next_stage() -> None:
+    rows = funnel([("visit", 10), ("cart", 0), ("paid", 0)])
+    assert rows[1].conversion_from_previous == D("0.00")
+    assert rows[2].conversion_from_previous is None and rows[2].drop_off_percent is None
+
+
+def test_a_stage_larger_than_the_one_before_is_refused() -> None:
+    with pytest.raises(DashboardError, match="larger than the stage before"):
+        funnel([("visit", 10), ("cart", 11)])
+
+
+def test_funnel_needs_stages_with_distinct_names() -> None:
+    with pytest.raises(DashboardError, match="at least one"):
+        funnel([])
+    with pytest.raises(DashboardError, match="more than once"):
+        funnel([("visit", 5), ("visit", 4)])

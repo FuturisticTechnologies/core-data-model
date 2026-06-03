@@ -26,3 +26,44 @@ totals. This one is about operations: stock, orders and payments.
 Any section with bad input stops the page with an error naming the problem. A
 page that shows three sections and a quiet gap in the fourth would be read as
 "nothing wrong".
+
+## 2. Stock health
+
+Each SKU has stock on hand, a **reorder point**, a **maximum stock**, an annual
+value and its demand (mean and standard deviation per period).
+
+| Status | Rule |
+|---|---|
+| Below reorder point | on hand is **less than** the reorder point |
+| Overstock | on hand is **more than** the maximum stock |
+| Healthy | anything else. Exactly at a limit is healthy |
+
+The page lists the SKUs below the reorder point and the overstocked SKUs, and
+counts the healthy ones.
+
+### ABC-XYZ distribution
+
+**ABC** ranks SKUs by annual value, highest first (equal values by SKU, so input
+order never matters):
+
+| Class | Rule |
+|---|---|
+| A | cumulative share of total value *before* this SKU is under 80% |
+| B | under 95% |
+| C | the rest |
+
+A SKU is in the class its cumulative share before it was added falls in, so the SKU
+that carries the total over 80% stays in A. If total value is zero every SKU is C.
+
+**XYZ** is by demand variability, the coefficient of variation (standard deviation
+over mean demand):
+
+| Class | Rule |
+|---|---|
+| X | 0.5 or less (steady) |
+| Y | over 0.5 up to 1.0 |
+| Z | over 1.0, or no average demand at all |
+
+The page shows the nine-cell matrix (AX to CZ) as a count of SKUs, with every cell
+present even when empty. The counts add up to the number of SKUs, and a SKU listed
+twice is refused.
