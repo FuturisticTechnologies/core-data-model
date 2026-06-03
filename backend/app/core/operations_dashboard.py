@@ -1,0 +1,146 @@
+"""Operations dashboard: stock health, funnel, payment success, returns (SNOV-451).
+
+One page for operations, so problems are visible without anyone asking. This module
+holds the measures as pure functions over plain values, so each can be checked
+without a database or a BI tool, and the Power BI page reads the same definitions.
+
+Every rate says what it is a share of. The payment page in particular shows both
+denominators (attempts and orders), because they answer different questions and
+differ whenever a customer retries.
+"""
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
+
+from app.core.report_export import csv_bytes
+
+HUNDRED = Decimal(100)
+PERCENT_PLACES = Decimal("0.01")
+
+#: ABC classes take items in descending value until this share of total value is reached.
+ABC_A_SHARE = Decimal("0.80")
+ABC_B_SHARE = Decimal("0.95")
+#: XYZ classes by coefficient of variation (standard deviation over mean demand).
+XYZ_X_LIMIT = Decimal("0.5")
+XYZ_Y_LIMIT = Decimal("1.0")
+
+UNSPECIFIED = "unspecified"
+
+
+class DashboardError(ValueError):
+    """Bad input to the operations dashboard measures."""
+
+
+def percent(part: int | Decimal, whole: int | Decimal) -> Decimal | None:
+    """A share as a two-place percentage, or ``None`` when there is nothing to divide by."""
+    if not whole:
+        return None
+    return (Decimal(part) * HUNDRED / Decimal(whole)).quantize(PERCENT_PLACES, ROUND_HALF_UP)
+
+
+def _count(name: str, value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise DashboardError(f"{name} must be a whole number of zero or more: {value!r}")
+    return value
+
+
+def _money_like(name: str, value: Any) -> Decimal:
+    if isinstance(value, float):
+        raise DashboardError(f"{name} must not be constructed from a float")
+    try:
+        amount = value if isinstance(value, Decimal) else Decimal(str(value))
+    except Exception as exc:
+        raise DashboardError(f"{name} is not a number: {value!r}") from exc
+    if not amount.is_finite() or amount < 0:
+        raise DashboardError(f"{name} must be zero or more: {value!r}")
+    return amount
+
+
+def _text(name: str, value: Any) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise DashboardError(f"{name} must be a non-empty string")
+    return value.strip()
+
+
+@dataclass(frozen=True)
+class StockItem:
+    """One stock keeping unit: what is on hand, its limits, and how it sells."""
+
+    sku: str
+    on_hand: int
+    reorder_point: int
+    max_stock: int
+    annual_value: Decimal
+    demand_mean: Decimal
+    demand_stdev: Decimal
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "sku", _text("sku", self.sku))
+        for name in ("on_hand", "reorder_point", "max_stock"):
+            object.__setattr__(self, name, _count(f"{self.sku} {name}", getattr(self, name)))
+        if self.reorder_point > self.max_stock:
+            raise DashboardError(f"{self.sku}: reorder point is above the maximum stock")
+        for name in ("annual_value", "demand_mean", "demand_stdev"):
+            object.__setattr__(self, name, _money_like(f"{self.sku} {name}", getattr(self, name)))
+
+
+def stock_status(item: StockItem) -> str:
+    """``below_reorder``, ``overstock`` or ``healthy``. Exactly at a limit is healthy."""
+    if item.on_hand < item.reorder_point:
+        return "below_reorder"
+    if item.on_hand > item.max_stock:
+        return "overstock"
+    return "healthy"
+
+
+def abc_classes(items: list[StockItem]) -> dict[str, str]:
+    """ABC class by annual value: A to 80% of total value, B to 95%, then C.
+
+    An item is in the class its cumulative share *before* it is added falls in, so
+    the item that carries the total across a limit stays in the higher class. Equal
+    values are ordered by SKU so the answer never depends on input order.
+    """
+    total = sum((i.annual_value for i in items), Decimal(0))
+    classes: dict[str, str] = {}
+    running = Decimal(0)
+    for item in sorted(items, key=lambda i: (-i.annual_value, i.sku)):
+        before = running / total if total else Decimal(1)
+        classes[item.sku] = "A" if before < ABC_A_SHARE else "B" if before < ABC_B_SHARE else "C"
+        running += item.annual_value
+    return classes
+
+
+def xyz_class(item: StockItem) -> str:
+    """XYZ class by demand variability. No average demand at all counts as Z."""
+    if not item.demand_mean:
+        return "Z"
+    variation = item.demand_stdev / item.demand_mean
+    return "X" if variation <= XYZ_X_LIMIT else "Y" if variation <= XYZ_Y_LIMIT else "Z"
+
+
+@dataclass(frozen=True)
+class StockHealth:
+    total: int
+    below_reorder: tuple[str, ...]
+    overstock: tuple[str, ...]
+    healthy: int
+    abc_xyz: dict[str, int]
+
+
+def stock_health(items: list[StockItem]) -> StockHealth:
+    """Items below reorder point and overstocked (by SKU), and the ABC-XYZ distribution."""
+    skus = [i.sku for i in items]
+    if len(set(skus)) != len(skus):
+        raise DashboardError("a SKU appears more than once in the stock list")
+    classes = abc_classes(items)
+    matrix = Counter(classes[i.sku] + xyz_class(i) for i in items)
+    return StockHealth(
+        total=len(items),
+        below_reorder=tuple(sorted(i.sku for i in items if stock_status(i) == "below_reorder")),
+        overstock=tuple(sorted(i.sku for i in items if stock_status(i) == "overstock")),
+        healthy=sum(1 for i in items if stock_status(i) == "healthy"),
+        abc_xyz={a + x: matrix.get(a + x, 0) for a in "ABC" for x in "XYZ"},
+    )
