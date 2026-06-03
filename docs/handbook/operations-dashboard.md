@@ -113,3 +113,60 @@ Each record is an order, a kind (`return` or `cancellation`) and a reason.
 Reason counts add up to the kind total. The same order cannot be recorded twice for
 the same kind, and a kind with more records than orders is refused, so a rate cannot
 pass 100%.
+
+## 6. Export
+
+`export_rows` and `export_csv` give the dashboard in long format, one row per
+measure, in the shared finance CSV format (UTF-8 with a byte-order mark, every
+field quoted, LF line endings).
+
+| Column | Meaning |
+|---|---|
+| `section` | stock, funnel, payments or exceptions |
+| `group` | SKU group, funnel stage, gateway, or kind |
+| `measure` | The measure name |
+| `value` | The figure; empty when it cannot be worked out |
+| `basis` | What the value counts or is a share of, for example `percent of attempts` |
+
+Every rate row has a basis starting `percent of`, and a test checks that.
+
+## 7. Power BI measures
+
+For the Power BI page the same definitions in DAX. `Attempts` has one row per
+payment attempt with a boolean `Succeeded`.
+
+```
+Attempts Total   = COUNTROWS ( Attempts )
+Attempts Won     = CALCULATE ( COUNTROWS ( Attempts ), Attempts[Succeeded] = TRUE () )
+Success % of attempts = DIVIDE ( [Attempts Won], [Attempts Total] )
+Orders Tried     = DISTINCTCOUNT ( Attempts[OrderId] )
+Orders Paid      = CALCULATE ( DISTINCTCOUNT ( Attempts[OrderId] ), Attempts[Succeeded] = TRUE () )
+Success % of orders   = DIVIDE ( [Orders Paid], [Orders Tried] )
+Below reorder    = COUNTROWS ( FILTER ( Stock, Stock[OnHand] < Stock[ReorderPoint] ) )
+Overstock        = COUNTROWS ( FILTER ( Stock, Stock[OnHand] > Stock[MaxStock] ) )
+```
+
+`DIVIDE` returns blank for a zero denominator, matching the blank value in the
+export. Label each visual with its basis, so a card never shows a bare percentage.
+
+## 8. Known gaps
+
+1. **Source tables are not named.** The measures take plain values. Which orders,
+   stock and payment tables feed them depends on the retail data model, which is
+   not in this repository.
+2. **No time dimension.** The measures are for whatever period the caller selects.
+   Trend lines need the same measures run per period.
+3. **Funnel stages are caller-defined.** The stage names and order come from the
+   analytics events; they are not fixed here.
+4. **ABC value is one number.** Whether "annual value" is revenue, margin or cost of
+   goods is a business choice to confirm with operations.
+5. **The brief sits oddly with this payroll repository.** SNOV-451 describes a retail
+   operations page. The measures are built as written; confirm that the stock and
+   order data it needs exists before the page is built.
+
+## 9. Acceptance
+
+- Stock health shows items below reorder point, overstock and the ABC-XYZ distribution.
+- Funnel conversion is shown by stage, with drop-off.
+- Payment success by gateway is shown with both denominators labelled.
+- Returns and cancellations are shown by reason.
