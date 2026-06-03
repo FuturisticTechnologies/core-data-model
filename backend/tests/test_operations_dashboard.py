@@ -11,9 +11,11 @@ from pathlib import Path
 import pytest
 from app.core.operations_dashboard import (
     DashboardError,
+    OrderException,
     PaymentAttempt,
     StockItem,
     abc_classes,
+    exception_summary,
     funnel,
     payment_success,
     percent,
@@ -182,3 +184,55 @@ def test_no_attempts_is_an_empty_list_and_bad_attempts_are_refused() -> None:
         PaymentAttempt("O1", "g", "yes")  # type: ignore[arg-type]
     with pytest.raises(DashboardError, match="order_id"):
         PaymentAttempt(" ", "g", True)
+
+
+def exceptions() -> list[OrderException]:
+    return [
+        OrderException("O10", "return", "damaged"),
+        OrderException("O11", "return", "damaged"),
+        OrderException("O12", "return", "wrong_item"),
+        OrderException("O13", "cancellation", "changed_mind"),
+        OrderException("O14", "cancellation", ""),
+    ]
+
+
+def test_reasons_are_shares_of_their_own_kind_biggest_first() -> None:
+    summary = exception_summary(exceptions(), 200)
+    assert [(r.kind, r.reason, r.count, r.share_of_kind) for r in summary.reasons] == [
+        ("cancellation", "changed_mind", 1, D("50.00")),
+        ("cancellation", "unspecified", 1, D("50.00")),
+        ("return", "damaged", 2, D("66.67")),
+        ("return", "wrong_item", 1, D("33.33")),
+    ]
+
+
+def test_a_blank_reason_is_kept_as_unspecified_not_dropped() -> None:
+    summary = exception_summary(exceptions(), 200)
+    assert sum(r.count for r in summary.reasons if r.kind == "cancellation") == 2
+
+
+def test_rates_are_shares_of_all_orders() -> None:
+    summary = exception_summary(exceptions(), 200)
+    assert summary.totals == {"return": 3, "cancellation": 2}
+    assert summary.rate_of_orders == {"return": D("1.50"), "cancellation": D("1.00")}
+
+
+def test_reason_counts_add_up_to_the_kind_totals() -> None:
+    summary = exception_summary(exceptions(), 200)
+    for kind, total in summary.totals.items():
+        assert sum(r.count for r in summary.reasons if r.kind == kind) == total
+
+
+def test_more_exceptions_than_orders_and_double_records_are_refused() -> None:
+    with pytest.raises(DashboardError, match="more than the 2 orders"):
+        exception_summary(exceptions(), 2)
+    with pytest.raises(DashboardError, match="twice"):
+        exception_summary(
+            [OrderException("O1", "return", "a"), OrderException("O1", "return", "b")], 5
+        )
+    with pytest.raises(DashboardError, match="kind must be one of"):
+        OrderException("O1", "refund", "a")
+
+
+def test_no_orders_gives_no_rate() -> None:
+    assert exception_summary([], 0).rate_of_orders == {"return": None, "cancellation": None}

@@ -246,3 +246,65 @@ def payment_success(attempts: list[PaymentAttempt]) -> list[GatewaySuccess]:
             )
         )
     return result
+
+
+KINDS: tuple[str, ...] = ("return", "cancellation")
+
+
+@dataclass(frozen=True)
+class OrderException:
+    """A return or a cancellation, with the reason given (blank is kept as unspecified)."""
+
+    order_id: str
+    kind: str
+    reason: str = ""
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "order_id", _text("order_id", self.order_id))
+        if self.kind not in KINDS:
+            raise DashboardError(f"kind must be one of {', '.join(KINDS)}: {self.kind!r}")
+        reason = self.reason.strip() if isinstance(self.reason, str) else ""
+        object.__setattr__(self, "reason", reason or UNSPECIFIED)
+
+
+@dataclass(frozen=True)
+class ReasonShare:
+    kind: str
+    reason: str
+    count: int
+    share_of_kind: Decimal | None
+
+
+@dataclass(frozen=True)
+class ExceptionSummary:
+    total_orders: int
+    totals: dict[str, int]
+    rate_of_orders: dict[str, Decimal | None]
+    reasons: tuple[ReasonShare, ...]
+
+
+def exception_summary(exceptions: list[OrderException], total_orders: int) -> ExceptionSummary:
+    """Returns and cancellations by reason, each as a share of its own kind and of all orders.
+
+    The same order cannot be recorded twice for the same kind, and more exceptions than
+    orders is refused, so the rates can never pass 100%.
+    """
+    total_orders = _count("total_orders", total_orders)
+    pairs = [(e.order_id, e.kind) for e in exceptions]
+    if len(set(pairs)) != len(pairs):
+        raise DashboardError("an order is recorded twice for the same kind")
+    totals = {kind: sum(1 for e in exceptions if e.kind == kind) for kind in KINDS}
+    for kind, count in totals.items():
+        if count > total_orders:
+            raise DashboardError(f"{count} {kind}s is more than the {total_orders} orders")
+    counts = Counter((e.kind, e.reason) for e in exceptions)
+    reasons = tuple(
+        ReasonShare(kind, reason, n, percent(n, totals[kind]))
+        for (kind, reason), n in sorted(counts.items(), key=lambda kv: (kv[0][0], -kv[1], kv[0][1]))
+    )
+    return ExceptionSummary(
+        total_orders=total_orders,
+        totals=totals,
+        rate_of_orders={kind: percent(totals[kind], total_orders) for kind in KINDS},
+        reasons=reasons,
+    )
