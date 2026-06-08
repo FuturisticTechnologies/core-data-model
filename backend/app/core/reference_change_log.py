@@ -114,3 +114,55 @@ def load_rows(
             )
         )
     return loaded
+
+
+@dataclass(frozen=True)
+class Change:
+    """One row in the change log: a rate's value over an effective period."""
+
+    tax_year: str
+    dataset: str
+    code: str
+    qualifier: str
+    effective_from: date
+    effective_to: date | None
+    change_type: str
+    old_value: Decimal | None
+    new_value: Decimal
+    source: str
+
+
+def _groups(rows: Iterable[ReferenceRow]) -> dict[tuple[str, str, str], list[ReferenceRow]]:
+    groups: dict[tuple[str, str, str], list[ReferenceRow]] = defaultdict(list)
+    for row in rows:
+        groups[row.key].append(row)
+    for group in groups.values():
+        group.sort(key=lambda r: (r.effective_from, r.effective_to or date.max))
+    return dict(sorted(groups.items()))
+
+
+def changes_for(rows: Iterable[ReferenceRow]) -> list[Change]:
+    """Every period of every rate with its old and new value.
+
+    The first period of a rate is ``introduced`` (no old value). A later period with a
+    different value is ``changed``; with the same value it is ``unchanged``, which is a
+    rollover into a new period and not a change in the rate.
+    """
+    changes: list[Change] = []
+    for group in _groups(rows).values():
+        previous: ReferenceRow | None = None
+        for row in group:
+            if previous is None:
+                kind, old = INTRODUCED, None
+            else:
+                kind = UNCHANGED if row.value == previous.value else CHANGED
+                old = previous.value
+            changes.append(
+                Change(
+                    row.tax_year, row.dataset, row.code, row.qualifier, row.effective_from,
+                    row.effective_to, kind, old, row.value, row.source,
+                )
+            )
+            previous = row
+    changes.sort(key=lambda c: (c.tax_year, c.effective_from, c.dataset, c.code, c.qualifier))
+    return changes

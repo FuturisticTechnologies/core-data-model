@@ -22,6 +22,7 @@ from app.core.reference_change_log import (
     UNCHANGED,
     ChangeLogError,
     ReferenceRow,
+    changes_for,
     load_rows,
 )
 from app.core.statutory_reference import SEED_ROWS
@@ -82,3 +83,51 @@ def test_a_row_that_cannot_be_read_is_refused() -> None:
             rows(bad)
     with pytest.raises(ChangeLogError, match="float"):
         load_rows("t", [{"code": "X", "value": 1.5, "valid_from": "2026-04-06"}])
+
+
+def rate_history() -> list[ReferenceRow]:
+    return rows(
+        row("RATE", "10", "2025-04-06", "2026-04-05", "2025/26"),
+        row("RATE", "12", "2026-04-06", "2027-04-05", "2026/27"),
+        row("RATE", "12", "2027-04-06", None, "2027/28"),
+    )
+
+
+def test_a_rate_is_introduced_then_changed_then_rolled_over() -> None:
+    first, second, third = changes_for(rate_history())
+    assert (first.change_type, first.old_value, first.new_value) == (INTRODUCED, None, D("10"))
+    assert (second.change_type, second.old_value, second.new_value) == (CHANGED, D("10"), D("12"))
+    assert (third.change_type, third.old_value, third.new_value) == (UNCHANGED, D("12"), D("12"))
+
+
+def test_each_change_carries_its_dates_tax_year_and_source() -> None:
+    second = changes_for(rate_history())[1]
+    assert second.tax_year == "2026/27"
+    assert (second.effective_from, second.effective_to) == (date(2026, 4, 6), date(2027, 4, 5))
+    assert second.source == SRC
+
+
+def test_rows_given_out_of_order_are_logged_in_date_order() -> None:
+    shuffled = list(reversed(rate_history()))
+    assert [c.change_type for c in changes_for(shuffled)] == [INTRODUCED, CHANGED, UNCHANGED]
+
+
+def test_qualifiers_have_their_own_history() -> None:
+    loaded = load_rows("ni", [
+        row("PT", "242", "2025-04-06", "2026-04-05", period="weekly"),
+        row("PT", "1048", "2025-04-06", "2026-04-05", period="monthly"),
+        row("PT", "250", "2026-04-06", None, period="weekly"),
+    ], "period")
+    kinds = {(c.qualifier, c.change_type) for c in changes_for(loaded)}
+    assert kinds == {("weekly", INTRODUCED), ("weekly", CHANGED), ("monthly", INTRODUCED)}
+
+
+def test_the_log_is_ordered_by_tax_year_then_start_date() -> None:
+    mixed = rows(
+        row("B", "1", "2026-04-06", None, "2026/27"),
+        row("A", "1", "2025-04-06", "2026-04-05", "2025/26"),
+        row("A", "2", "2026-04-06", None, "2026/27"),
+    )
+    assert [(c.tax_year, c.code) for c in changes_for(mixed)] == [
+        ("2025/26", "A"), ("2026/27", "A"), ("2026/27", "B")
+    ]

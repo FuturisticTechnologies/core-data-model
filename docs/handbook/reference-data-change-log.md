@@ -36,3 +36,36 @@ list or from the database. Each is reduced to:
 
 A row that cannot be read (no code, no start date, an end before the start, a value
 that is not a number, a date that is not ISO) stops the report and names the row.
+
+## 3. The change log
+
+Rows for one rate (a code and its qualifier) are put in start-date order and
+compared with the one before.
+
+| Change type | Rule |
+|---|---|
+| `introduced` | the first period of a rate. No old value |
+| `changed` | a later period whose value differs from the one before |
+| `unchanged` | a later period with the same value. A rollover into a new period, not a change in the rate |
+
+The log lists introductions and real changes. Rollovers can be included, for an
+analyst who wants every period. The log is ordered by tax year, then start date.
+
+Example: a statutory rate that was £118.75 a week in 2025/26 and £123.25 in 2026/27
+has an `introduced` row for 2025/26 and a `changed` row for 2026/27, with old value
+118.75, new value 123.25, both dates and the source.
+
+## 4. Checks
+
+Periods are checked in start-date order, per rate.
+
+| Check | Meaning |
+|---|---|
+| `REF-OVL-01` | **Overlap.** A period starts on or before the day the previous one ends, or follows an open-ended period. Two rows with the same start date overlap |
+| `REF-GAP-01` | **Gap.** One or more days are covered by no row. The number of days is named |
+| `REF-COV-01` | **Coverage.** A rate has rows for a tax year, none for the next, and the dataset has rows for the next. The rate has dropped out |
+| `REF-SRC-01` | **Source.** A row has no source |
+
+Back-to-back periods are correct: one ending on 5 April and the next starting on
+6 April have no gap and no overlap. A dataset that has not yet moved to a new tax
+year is not flagged for it.
