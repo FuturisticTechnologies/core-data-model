@@ -23,6 +23,8 @@ from app.core.reference_change_log import (
     ChangeLogError,
     ReferenceRow,
     changes_for,
+    check_coverage,
+    check_periods,
     load_rows,
 )
 from app.core.statutory_reference import SEED_ROWS

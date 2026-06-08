@@ -166,3 +166,78 @@ def changes_for(rows: Iterable[ReferenceRow]) -> list[Change]:
             previous = row
     changes.sort(key=lambda c: (c.tax_year, c.effective_from, c.dataset, c.code, c.qualifier))
     return changes
+
+
+@dataclass(frozen=True)
+class Finding:
+    """A problem in the effective periods of a rate."""
+
+    check: str
+    dataset: str
+    code: str
+    qualifier: str
+    detail: str
+
+
+def _label(row: ReferenceRow) -> str:
+    end = row.effective_to.isoformat() if row.effective_to else "open"
+    return f"{row.effective_from.isoformat()} to {end}"
+
+
+def check_periods(rows: Iterable[ReferenceRow]) -> list[Finding]:
+    """Overlaps and gaps between the periods of each rate, and rows with no source.
+
+    Periods are checked in start order. Back-to-back periods (one ends on 5 April, the
+    next starts on 6 April) are correct. A period that starts before the previous one
+    ends overlaps, and an open-ended period followed by another one overlaps too.
+    """
+    findings: list[Finding] = []
+    for (dataset, code, qualifier), group in _groups(rows).items():
+        for row in group:
+            if not row.source:
+                findings.append(
+                    Finding(CHECK_SOURCE, dataset, code, qualifier,
+                            f"the row for {_label(row)} has no source")
+                )
+        for before, after in pairwise(group):
+            if before.effective_to is None or after.effective_from < before.effective_to:
+                findings.append(
+                    Finding(CHECK_OVERLAP, dataset, code, qualifier,
+                            f"{_label(before)} overlaps {_label(after)}")
+                )
+            elif after.effective_from > before.effective_to + ONE_DAY:
+                missing = (after.effective_from - before.effective_to - ONE_DAY).days
+                findings.append(
+                    Finding(CHECK_GAP, dataset, code, qualifier,
+                            f"{missing} uncovered day(s) between "
+                            f"{_label(before)} and {_label(after)}")
+                )
+    return findings
+
+
+def _next_year(tax_year: str) -> str:
+    start = int(tax_year[:4]) + 1
+    return f"{start}/{(start + 1) % 100:02d}"
+
+
+def check_coverage(rows: Iterable[ReferenceRow]) -> list[Finding]:
+    """A rate that has rows for a tax year but none for the next, while the dataset does.
+
+    The dataset moving on to a new tax year without a rate that was there before is how
+    a value silently goes missing, so it is named rather than left for a lookup to fail.
+    """
+    rows = list(rows)
+    years: dict[str, set[str]] = defaultdict(set)
+    for row in rows:
+        years[row.dataset].add(row.tax_year)
+    findings: list[Finding] = []
+    for (dataset, code, qualifier), group in _groups(rows).items():
+        have = {r.tax_year for r in group}
+        for year in sorted(have):
+            following = _next_year(year)
+            if following in years[dataset] and following not in have:
+                findings.append(
+                    Finding(CHECK_COVERAGE, dataset, code, qualifier,
+                            f"has rows for {year} but none for {following}")
+                )
+    return findings
