@@ -107,3 +107,47 @@ the statutory eligibility audit (SNOV-460) for how that is reported.
 
 When the figure is seeded, the finding disappears and the log files change; the test
 that checks the files will say so.
+
+## 6. Export
+
+`change_csv` and `finding_csv` write the shared finance CSV format (UTF-8 with a
+byte-order mark, every field quoted, LF line endings). Values are plain decimals with
+no thousands separator. An open end is an empty cell.
+
+Change log columns:
+
+| Column | Meaning |
+|---|---|
+| `tax_year` | Tax year of the period, such as `2026/27` |
+| `dataset` | `paye`, `ni` or `statutory` |
+| `code` | The rate, threshold or limit |
+| `qualifier` | For example the NI period; empty when there is none |
+| `effective_from` | First day the value applies |
+| `effective_to` | Last day it applies; empty when open-ended |
+| `change_type` | `introduced`, `changed` or `unchanged` |
+| `old_value` | Value before; empty for an introduction |
+| `new_value` | Value from this period |
+| `source_url` | The source record |
+
+Finding columns: `check`, `dataset`, `code`, `qualifier` and `detail`.
+
+## 7. Known gaps
+
+1. **NI category rates are not in the log.** They are percentages per category, not
+   one value per code, so they need their own reader. Add them when the category rates
+   change between tax years.
+2. **Statutory recovery rates are not in the log.** They are held in code
+   (`statutory_recovery.py`), not in the statutory seed list.
+3. **Only two tax years exist** for statutory data and one for PAYE and NI, so most of
+   the log is introductions. The checks are written for longer histories.
+4. **Rows are read as given.** Whether a seed row matches what is in the database is a
+   separate check; read the database rows with the same loader to compare them.
+5. **Sources are only checked for being present.** Whether the URL still says what the
+   row claims is a manual review.
+
+## 8. Acceptance
+
+- Every rate, threshold and limit change is listed by effective-from and effective-to
+  date for each tax year.
+- Each change shows its old value, new value and source record.
+- No row overlaps or leaves a gap in its effective period, or the finding names it.

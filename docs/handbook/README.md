@@ -44,6 +44,9 @@ changes.
 | [Synthetic payroll workers example (CSV)](./synthetic-payroll-workers-example.csv) | Data Analyst | M11 |
 | [Operations dashboard page](./operations-dashboard.md) | Data Analyst | M10 |
 | [Operations dashboard export example (CSV)](./operations-dashboard-example.csv) | Data Analyst | M10 |
+| [Reference data change log per tax year](./reference-data-change-log.md) | Data Analyst | M4 |
+| [Reference data change log (CSV)](./reference-data-change-log.csv) | Data Analyst | M4 |
+| [Reference data change log findings (CSV)](./reference-data-change-log-findings.csv) | Data Analyst | M4 |
 
 Add a row when you add a document. If a handbook page and a numbered
 deliverable disagree, the deliverable is the contract and the handbook is
