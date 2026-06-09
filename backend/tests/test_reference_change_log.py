@@ -13,18 +13,24 @@ from pathlib import Path
 
 import pytest
 from app.core.reference_change_log import (
+    CHANGE_COLUMNS,
     CHANGED,
     CHECK_COVERAGE,
     CHECK_GAP,
     CHECK_OVERLAP,
     CHECK_SOURCE,
+    FINDING_COLUMNS,
     INTRODUCED,
     UNCHANGED,
     ChangeLogError,
     ReferenceRow,
+    build_change_log,
+    change_csv,
+    change_rows,
     changes_for,
     check_coverage,
     check_periods,
+    finding_csv,
     load_rows,
 )
 from app.core.statutory_reference import SEED_ROWS
@@ -190,3 +196,103 @@ def test_a_rate_that_vanishes_in_a_new_tax_year_is_found() -> None:
 
 def test_a_dataset_that_has_not_moved_on_is_not_flagged() -> None:
     assert check_coverage(rows(row("LOST", "1", "2025-04-06", None, "2025/26"))) == []
+
+
+def test_the_log_groups_changes_by_tax_year_without_rollovers() -> None:
+    log = build_change_log(rate_history())
+    grouped = log.by_tax_year()
+    assert list(grouped) == ["2025/26", "2026/27"]
+    assert list(log.by_tax_year(include_unchanged=True)) == ["2025/26", "2026/27", "2027/28"]
+    assert log.is_clean
+
+
+def test_the_log_carries_its_findings() -> None:
+    log = build_change_log(rows(row("X", "1", "2026-04-06", "2027-04-04"),
+                                row("X", "2", "2027-04-06", None)))
+    assert not log.is_clean and [f.check for f in log.findings] == [CHECK_GAP]
+
+
+def test_export_rows_have_old_and_new_value_and_the_source() -> None:
+    (first, second) = change_rows(build_change_log(rate_history()))
+    assert tuple(first) == CHANGE_COLUMNS
+    assert (first["old_value"], first["new_value"]) == ("", "10")
+    assert (second["old_value"], second["new_value"], second["source_url"]) == ("10", "12", SRC)
+    assert first["effective_to"] == "2026-04-05"
+
+
+def test_an_open_end_is_an_empty_cell() -> None:
+    (only,) = change_rows(build_change_log(rows(row("X", "1", "2026-04-06", None))))
+    assert only["effective_to"] == ""
+
+
+def test_files_are_utf8_with_a_bom_and_every_field_quoted() -> None:
+    log = build_change_log(rate_history())
+    assert change_csv(log).startswith(b"\xef\xbb\xbf")
+    assert change_csv(log).decode("utf-8-sig").splitlines()[0] == ",".join(
+        f'"{c}"' for c in CHANGE_COLUMNS
+    )
+    assert finding_csv(log).decode("utf-8-sig").splitlines()[0] == ",".join(
+        f'"{c}"' for c in FINDING_COLUMNS
+    )
+
+
+def read_csv(name: str) -> list[dict[str, str]]:
+    with (HANDBOOK / name).open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def real_rows() -> list[ReferenceRow]:
+    return [
+        *load_rows("paye", read_csv("paye-reference-data.csv")),
+        *load_rows("ni", read_csv("ni-reference-data.csv"), "period"),
+        *load_rows("statutory", SEED_ROWS),
+    ]
+
+
+def real_log():
+    return build_change_log(real_rows())
+
+
+def test_paye_and_ni_reference_data_have_no_overlap_gap_or_missing_source() -> None:
+    for dataset in ("paye", "ni"):
+        mine = [r for r in real_rows() if r.dataset == dataset]
+        assert build_change_log(mine).findings == (), dataset
+
+
+def test_every_statutory_change_between_2025_26_and_2026_27_is_listed() -> None:
+    changed = {
+        c.code: (c.old_value, c.new_value)
+        for c in real_log().changes if c.change_type == CHANGED
+    }
+    assert changed == {
+        "SSP_WEEKLY_RATE": (D("118.75"), D("123.25")),
+        "SSP_WAITING_DAYS": (D("3"), D("0")),
+        "SMP_FLAT_RATE": (D("187.18"), D("194.32")),
+        "SPP_FLAT_RATE": (D("187.18"), D("194.32")),
+    }
+
+
+def test_the_maternity_rate_starts_a_day_before_the_tax_year_with_no_gap() -> None:
+    smp = [c for c in real_log().changes if c.code == "SMP_FLAT_RATE"]
+    assert smp[0].effective_to == date(2026, 4, 4) and smp[1].effective_from == date(2026, 4, 5)
+    assert smp[1].tax_year == "2026/27"
+    assert not [f for f in real_log().findings if f.code == "SMP_FLAT_RATE"]
+
+
+def test_the_known_finding_is_the_lower_earnings_limit_missing_for_2026_27() -> None:
+    assert [(f.check, f.dataset, f.code, f.detail) for f in real_log().findings] == [
+        (CHECK_COVERAGE, "statutory", "LEL_WEEKLY", "has rows for 2025/26 but none for 2026/27")
+    ]
+
+
+def test_the_checked_in_change_log_and_findings_are_what_the_code_produces() -> None:
+    assert (HANDBOOK / "reference-data-change-log.csv").read_bytes() == example_bytes()
+    assert (HANDBOOK / "reference-data-change-log-findings.csv").read_bytes() == findings_bytes()
+
+
+def example_bytes() -> bytes:
+    return change_csv(real_log())
+
+
+def findings_bytes() -> bytes:
+    return finding_csv(real_log())

@@ -241,3 +241,108 @@ def check_coverage(rows: Iterable[ReferenceRow]) -> list[Finding]:
                             f"has rows for {year} but none for {following}")
                 )
     return findings
+
+
+@dataclass(frozen=True)
+class ChangeLog:
+    changes: tuple[Change, ...]
+    findings: tuple[Finding, ...]
+
+    def changes_only(self) -> tuple[Change, ...]:
+        """Introductions and real changes, leaving out unchanged rollovers."""
+        return tuple(c for c in self.changes if c.change_type != UNCHANGED)
+
+    def by_tax_year(self, include_unchanged: bool = False) -> dict[str, list[Change]]:
+        """The log grouped by tax year, oldest first."""
+        source = self.changes if include_unchanged else self.changes_only()
+        grouped: dict[str, list[Change]] = defaultdict(list)
+        for change in source:
+            grouped[change.tax_year].append(change)
+        return dict(sorted(grouped.items()))
+
+    @property
+    def is_clean(self) -> bool:
+        return not self.findings
+
+
+def build_change_log(rows: Iterable[ReferenceRow]) -> ChangeLog:
+    """The change log and every finding for the rows given."""
+    rows = list(rows)
+    findings = [*check_periods(rows), *check_coverage(rows)]
+    findings.sort(key=lambda f: (f.dataset, f.code, f.qualifier, f.check))
+    return ChangeLog(tuple(changes_for(rows)), tuple(findings))
+
+
+CHANGE_COLUMNS: tuple[str, ...] = (
+    "tax_year", "dataset", "code", "qualifier", "effective_from", "effective_to",
+    "change_type", "old_value", "new_value", "source_url",
+)
+FINDING_COLUMNS: tuple[str, ...] = ("check", "dataset", "code", "qualifier", "detail")
+
+
+def _plain(value: Decimal | None) -> str:
+    return "" if value is None else format(value, "f")
+
+
+def change_rows(log: ChangeLog, include_unchanged: bool = False) -> list[dict[str, str]]:
+    """The change log as rows: values as plain decimals, an open end as an empty cell."""
+    source = log.changes if include_unchanged else log.changes_only()
+    return [
+        {
+            "tax_year": c.tax_year,
+            "dataset": c.dataset,
+            "code": c.code,
+            "qualifier": c.qualifier,
+            "effective_from": c.effective_from.isoformat(),
+            "effective_to": c.effective_to.isoformat() if c.effective_to else "",
+            "change_type": c.change_type,
+            "old_value": _plain(c.old_value),
+            "new_value": _plain(c.new_value),
+            "source_url": c.source,
+        }
+        for c in source
+    ]
+
+
+def finding_rows(log: ChangeLog) -> list[dict[str, str]]:
+    return [
+        {"check": f.check, "dataset": f.dataset, "code": f.code,
+         "qualifier": f.qualifier, "detail": f.detail}
+        for f in log.findings
+    ]
+
+
+def change_csv(log: ChangeLog, include_unchanged: bool = False) -> bytes:
+    """The change log in the shared finance CSV format (UTF-8 with BOM, every field quoted)."""
+    return csv_bytes(CHANGE_COLUMNS, change_rows(log, include_unchanged))
+
+
+def finding_csv(log: ChangeLog) -> bytes:
+    return csv_bytes(FINDING_COLUMNS, finding_rows(log))
+
+
+__all__ = [
+    "CHANGED",
+    "CHANGE_COLUMNS",
+    "CHECK_COVERAGE",
+    "CHECK_GAP",
+    "CHECK_OVERLAP",
+    "CHECK_SOURCE",
+    "FINDING_COLUMNS",
+    "INTRODUCED",
+    "UNCHANGED",
+    "Change",
+    "ChangeLog",
+    "ChangeLogError",
+    "Finding",
+    "ReferenceRow",
+    "build_change_log",
+    "change_csv",
+    "change_rows",
+    "changes_for",
+    "check_coverage",
+    "check_periods",
+    "finding_csv",
+    "finding_rows",
+    "load_rows",
+]
