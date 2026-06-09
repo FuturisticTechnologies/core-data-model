@@ -69,3 +69,41 @@ Periods are checked in start-date order, per rate.
 Back-to-back periods are correct: one ending on 5 April and the next starting on
 6 April have no gap and no overlap. A dataset that has not yet moved to a new tax
 year is not flagged for it.
+
+## 5. What the real data shows
+
+The log covers the PAYE, NI and statutory reference data as they stand in this
+repository.
+
+- **PAYE and NI:** one tax year (2026/27), so every row is `introduced`. No overlap,
+  no gap and no missing source.
+- **Statutory:** two tax years, so changes are visible. Four rates changed:
+
+| Code | 2025/26 | 2026/27 |
+|---|---|---|
+| `SSP_WEEKLY_RATE` | 118.75 | 123.25 |
+| `SSP_WAITING_DAYS` | 3 | 0 |
+| `SMP_FLAT_RATE` | 187.18 | 194.32 |
+| `SPP_FLAT_RATE` | 187.18 | 194.32 |
+
+The other statutory rates are unchanged between the two years.
+
+**Not a defect, though it looks like one:** the 2026/27 maternity rate starts on
+5 April 2026, a day before the tax year, and the 2025/26 row ends on 4 April. There
+is no gap and no overlap. The row's tax year is `2026/27` because the seed names it
+explicitly; a row without a tax year would be assigned the one its start date is in,
+which is why an explicit value takes priority.
+
+### Finding: the lower earnings limit is missing for 2026/27
+
+One finding, `REF-COV-01`: **`LEL_WEEKLY` has 2025/26 rows but none for 2026/27.**
+
+This is known and deliberate. The seed comments say the 2026/27 figure was not
+confirmed, so none was seeded: a guess would be worse than the lookup failing. It
+matters because the lower earnings limit is the earnings test for statutory maternity
+and paternity pay. Until the published figure is seeded, those eligibility checks for
+2026/27 cannot be run against rates in force. See
+the statutory eligibility audit (SNOV-460) for how that is reported.
+
+When the figure is seeded, the finding disappears and the log files change; the test
+that checks the files will say so.
