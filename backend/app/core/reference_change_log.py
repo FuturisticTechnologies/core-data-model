@@ -200,7 +200,7 @@ def check_periods(rows: Iterable[ReferenceRow]) -> list[Finding]:
                             f"the row for {_label(row)} has no source")
                 )
         for before, after in pairwise(group):
-            if before.effective_to is None or after.effective_from < before.effective_to:
+            if before.effective_to is None or after.effective_from <= before.effective_to:
                 findings.append(
                     Finding(CHECK_OVERLAP, dataset, code, qualifier,
                             f"{_label(before)} overlaps {_label(after)}")

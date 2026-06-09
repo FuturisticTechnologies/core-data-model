@@ -133,3 +133,60 @@ def test_the_log_is_ordered_by_tax_year_then_start_date() -> None:
     assert [(c.tax_year, c.code) for c in changes_for(mixed)] == [
         ("2025/26", "A"), ("2026/27", "A"), ("2026/27", "B")
     ]
+
+
+def test_back_to_back_periods_are_correct() -> None:
+    assert check_periods(rate_history()) == []
+
+
+def test_a_period_that_starts_before_the_last_one_ends_is_an_overlap() -> None:
+    found = check_periods(rows(
+        row("X", "1", "2026-04-06", "2027-04-05"),
+        row("X", "2", "2027-04-05", None),
+    ))
+    assert [f.check for f in found] == [CHECK_OVERLAP]
+    assert "2026-04-06 to 2027-04-05 overlaps 2027-04-05 to open" in found[0].detail
+
+
+def test_two_rows_with_the_same_start_overlap() -> None:
+    found = check_periods(rows(row("X", "1", "2026-04-06", "2027-04-05"),
+                               row("X", "2", "2026-04-06", "2027-04-05")))
+    assert [f.check for f in found] == [CHECK_OVERLAP]
+
+
+def test_an_open_ended_period_followed_by_another_overlaps() -> None:
+    found = check_periods(
+        rows(row("X", "1", "2026-04-06", None), row("X", "2", "2027-04-06", None))
+    )
+    assert [f.check for f in found] == [CHECK_OVERLAP]
+
+
+def test_a_missing_day_is_a_gap_and_the_size_is_named() -> None:
+    found = check_periods(rows(row("X", "1", "2026-04-06", "2027-04-04"),
+                               row("X", "2", "2027-04-06", None)))
+    assert [f.check for f in found] == [CHECK_GAP]
+    assert "1 uncovered day(s)" in found[0].detail
+
+
+def test_different_rates_are_not_compared_with_each_other() -> None:
+    assert check_periods(rows(row("X", "1", "2026-04-06", "2027-04-05"),
+                              row("Y", "1", "2026-04-06", "2027-04-05"))) == []
+
+
+def test_a_row_with_no_source_is_found() -> None:
+    found = check_periods(rows(row("X", "1", "2026-04-06", None, source="")))
+    assert [f.check for f in found] == [CHECK_SOURCE]
+
+
+def test_a_rate_that_vanishes_in_a_new_tax_year_is_found() -> None:
+    found = check_coverage(rows(
+        row("KEPT", "1", "2025-04-06", "2026-04-05", "2025/26"),
+        row("KEPT", "1", "2026-04-06", None, "2026/27"),
+        row("LOST", "1", "2025-04-06", "2026-04-05", "2025/26"),
+    ))
+    assert [(f.check, f.code) for f in found] == [(CHECK_COVERAGE, "LOST")]
+    assert found[0].detail == "has rows for 2025/26 but none for 2026/27"
+
+
+def test_a_dataset_that_has_not_moved_on_is_not_flagged() -> None:
+    assert check_coverage(rows(row("LOST", "1", "2025-04-06", None, "2025/26"))) == []
