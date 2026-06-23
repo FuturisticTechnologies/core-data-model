@@ -19,6 +19,8 @@ from app.core.net_pay_anomaly import (
     Reason,
     RunNet,
     Threshold,
+    is_flagged,
+    movements_between,
 )
 
 D = Decimal
@@ -80,3 +82,45 @@ def test_a_run_totals_its_lines_and_orders_them_by_employee() -> None:
     both = run("R", date(2026, 6, 1), date(2026, 6, 30), B="2.50", A="1.25")
     assert both.total == D("3.75")
     assert [line.employee_id for line in both.lines] == ["A", "B"]
+
+
+def test_movements_cover_everyone_in_either_run() -> None:
+    moves = {m.employee_id: m for m in movements_between(previous_run(), current_run())}
+    assert set(moves) == {"E1", "E2", "E3", "E4", "E5", "E6", "E7"}
+    assert moves["E2"].amount == D("400.00") and moves["E2"].percent == D("20.00")
+    assert moves["E4"].percent == D("-25.00") and moves["E6"].percent == D("-50.00")
+
+
+def test_someone_missing_from_a_run_has_nothing_in_it() -> None:
+    moves = {m.employee_id: m for m in movements_between(previous_run(), current_run())}
+    assert (moves["E5"].in_previous, moves["E5"].in_current) == (True, False)
+    assert moves["E5"].current_net == D("0") and moves["E5"].percent == D("-100.00")
+    assert (moves["E7"].in_previous, moves["E7"].in_current) == (False, True)
+    assert moves["E7"].previous_net == D("0") and moves["E7"].percent is None
+
+
+def test_a_move_of_exactly_the_threshold_is_not_flagged() -> None:
+    moves = movements_between(
+        run("P", date(2026, 5, 6), date(2026, 6, 5), E="2000.00"),
+        run("C", date(2026, 6, 6), date(2026, 7, 5), E="2200.00"),
+    )
+    assert moves[0].percent == D("10.00") and not is_flagged(moves[0], Threshold())
+    assert is_flagged(moves[0], Threshold(percent=D("9.99")))
+
+
+def test_the_minimum_amount_must_also_be_exceeded() -> None:
+    (move,) = [m for m in movements_between(previous_run(), current_run()) if m.employee_id == "E2"]
+    assert is_flagged(move, Threshold())
+    assert is_flagged(move, Threshold(minimum_amount=D("399.99")))
+    assert not is_flagged(move, Threshold(minimum_amount=D("400.00")))
+
+
+def test_a_new_starter_has_no_percentage_so_only_the_minimum_applies() -> None:
+    (move,) = [m for m in movements_between(previous_run(), current_run()) if m.employee_id == "E7"]
+    assert is_flagged(move, Threshold(percent=D("99999")))
+    assert not is_flagged(move, Threshold(minimum_amount=D("1800")))
+
+
+def test_a_stable_employee_is_never_flagged() -> None:
+    (move,) = [m for m in movements_between(previous_run(), current_run()) if m.employee_id == "E1"]
+    assert not is_flagged(move, Threshold(percent=D("0")))

@@ -34,3 +34,38 @@ movement must be bigger than **both**:
 Both are strict: a movement of exactly 10.00% is **not** flagged. An employee with no
 net pay in the previous run has no percentage, so only the minimum amount applies to
 them. Floats and negative limits are refused.
+
+## 3. Movement
+
+For each employee in **either** run, the movement is this run's net pay less last
+run's. Someone missing from a run has a net pay of zero in it, so a leaver shows as a
+fall of their whole net pay and a new starter as a rise of their whole net pay.
+
+The percentage is the movement over last run's net pay, to two places, half up. It is
+empty (not zero) for someone who was not in the previous run.
+
+Runs are compared in period order, each against the one before it. The first run has
+nothing to compare with and has no report. Runs whose periods overlap are refused,
+because "the previous run" would be ambiguous.
+
+## 4. Reasons
+
+Each flagged movement gets the first reason that applies, in this order.
+
+| Reason | Rule |
+|---|---|
+| New starter | Not paid in the previous run, paid in this one, and the start date falls in this run's period |
+| Leaver | The leaving date falls in this run's period (the final pay may be nil, smaller or larger) |
+| Rate change | Paid in both runs, and the date of the pay rate change falls in this run's period |
+| Unexplained | None of the above |
+
+"In this run's period" means **after the previous run's period ended and on or before
+this one ends**. A date outside that window does not explain the movement. In
+particular a starter who should have been paid a run ago, or someone still paid after
+their leaving date, is left **unexplained** for a person to look at; the report does
+not guess.
+
+Someone who is a leaver and also had a rate change is reported as a leaver, as that is
+the stronger explanation. The facts come from the employee record: start date, leaving
+date and the effective date of the latest pay rate change. They are supplied by the
+caller; this report does not look them up.

@@ -129,3 +129,53 @@ class RunNet:
 
     def net_by_employee(self) -> dict[str, Decimal]:
         return {line.employee_id: line.net_pay for line in self.lines}
+
+
+@dataclass(frozen=True)
+class Movement:
+    """How one employee's net pay moved between two runs."""
+
+    employee_id: str
+    previous_net: Decimal
+    current_net: Decimal
+    in_previous: bool
+    in_current: bool
+
+    @property
+    def amount(self) -> Decimal:
+        return self.current_net - self.previous_net
+
+    @property
+    def percent(self) -> Decimal | None:
+        """The move as a share of last run's net pay, or ``None`` if that was nothing."""
+        if not self.previous_net:
+            return None
+        return (self.amount * HUNDRED / self.previous_net).quantize(
+            PERCENT_PLACES, rounding=ROUND_HALF_UP
+        )
+
+
+def movements_between(previous: RunNet, current: RunNet) -> list[Movement]:
+    """Every employee in either run. Someone missing from a run has net pay of zero in it."""
+    before, after = previous.net_by_employee(), current.net_by_employee()
+    return [
+        Movement(
+            employee_id=employee,
+            previous_net=before.get(employee, ZERO),
+            current_net=after.get(employee, ZERO),
+            in_previous=employee in before,
+            in_current=employee in after,
+        )
+        for employee in sorted(before.keys() | after.keys())
+    ]
+
+
+def is_flagged(movement: Movement, threshold: Threshold) -> bool:
+    """Whether a movement is bigger than the agreed threshold. Exactly at it is not."""
+    size = abs(movement.amount)
+    if size <= threshold.minimum_amount:
+        return False
+    percent = movement.percent
+    if percent is None:
+        return size > ZERO
+    return abs(percent) > threshold.percent
