@@ -179,3 +179,33 @@ def is_flagged(movement: Movement, threshold: Threshold) -> bool:
     if percent is None:
         return size > ZERO
     return abs(percent) > threshold.percent
+
+
+def _within(day: date | None, after: date, up_to: date) -> bool:
+    """Whether ``day`` falls after ``after`` and on or before ``up_to``."""
+    return day is not None and after <= day <= up_to
+
+
+def classify(
+    movement: Movement, facts: EmployeeFacts | None, previous: RunNet, current: RunNet
+) -> Reason:
+    """The reason for a movement, trying new starter, leaver, rate change in that order.
+
+    The dates must fall in the current run's period, that is after the previous run's
+    period ended and on or before this one ends. A date outside it explains nothing,
+    so a starter who should have been paid a run ago, or someone paid after leaving, is
+    left as unexplained for a person to look at.
+    """
+    if facts is not None:
+        after, up_to = previous.period_end, current.period_end
+        if not movement.in_previous and movement.in_current and _within(
+            facts.start_date, after, up_to
+        ):
+            return Reason.NEW_STARTER
+        if _within(facts.leaving_date, after, up_to):
+            return Reason.LEAVER
+        if movement.in_previous and movement.in_current and _within(
+            facts.rate_change_date, after, up_to
+        ):
+            return Reason.RATE_CHANGE
+    return Reason.UNEXPLAINED
