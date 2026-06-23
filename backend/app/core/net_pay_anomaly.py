@@ -1,0 +1,131 @@
+"""Pay run anomaly report for net pay movement (SNOV-458).
+
+Compares each employee's net pay with the previous pay run and flags the movements
+that are bigger than an agreed threshold. Each flag is given one reason: a new
+starter, a leaver, a rate change, or unexplained. For every run the report gives the
+number of employees flagged and the total value of the flagged movements.
+
+Pure functions over plain values, so the rules can be checked without a database.
+Money handling is shared with ``app.core.pay_run_ni_totals`` (floats are refused).
+"""
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
+from enum import StrEnum
+from itertools import pairwise
+from typing import Any
+
+from app.core.pay_run_ni_totals import ZERO, money
+from app.core.report_export import csv_bytes
+
+HUNDRED = Decimal(100)
+PERCENT_PLACES = Decimal("0.01")
+DEFAULT_THRESHOLD_PERCENT = Decimal("10.00")
+CHECK_CODE = "PR-ANOM-01"
+
+
+class AnomalyError(ValueError):
+    """Bad input to the net pay anomaly report."""
+
+
+class AnomalyTieOutError(AnomalyError):
+    """The movements do not add up to the change in the run's net pay."""
+
+
+class Reason(StrEnum):
+    """Why a movement happened, in the order they are tried."""
+
+    NEW_STARTER = "new_starter"
+    LEAVER = "leaver"
+    RATE_CHANGE = "rate_change"
+    UNEXPLAINED = "unexplained"
+
+
+REASONS: tuple[Reason, ...] = tuple(Reason)
+
+
+@dataclass(frozen=True)
+class Threshold:
+    """The agreed threshold: a flag needs a move bigger than both limits.
+
+    ``percent`` is the share of last run's net pay. ``minimum_amount`` is a floor in
+    pounds, so a 20% move on a tiny payment is not flagged. Both limits are strict:
+    a movement exactly at the threshold is not flagged. An employee with no net pay
+    last run has no percentage, so only the minimum amount applies to them.
+    """
+
+    percent: Decimal = DEFAULT_THRESHOLD_PERCENT
+    minimum_amount: Decimal = ZERO
+
+    def __post_init__(self) -> None:
+        for name in ("percent", "minimum_amount"):
+            value = getattr(self, name)
+            if isinstance(value, float):
+                raise AnomalyError(f"threshold {name} must not be constructed from a float")
+            try:
+                amount = value if isinstance(value, Decimal) else Decimal(str(value))
+            except Exception as exc:
+                raise AnomalyError(f"threshold {name} is not a number: {value!r}") from exc
+            if not amount.is_finite() or amount < ZERO:
+                raise AnomalyError(f"threshold {name} must be zero or more: {value!r}")
+            object.__setattr__(self, name, amount)
+
+
+def _text(name: str, value: Any) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise AnomalyError(f"{name} must be a non-empty string")
+    return value.strip()
+
+
+@dataclass(frozen=True)
+class NetPayLine:
+    """An employee's net pay in a pay run."""
+
+    employee_id: str
+    net_pay: Decimal
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "employee_id", _text("employee_id", self.employee_id))
+        try:
+            object.__setattr__(self, "net_pay", money(self.net_pay))
+        except ValueError as exc:
+            raise AnomalyError(f"employee {self.employee_id}: {exc}") from exc
+
+
+@dataclass(frozen=True)
+class EmployeeFacts:
+    """What is known about an employee that can explain a movement."""
+
+    employee_id: str
+    start_date: date | None = None
+    leaving_date: date | None = None
+    rate_change_date: date | None = None
+
+
+@dataclass(frozen=True)
+class RunNet:
+    """One pay run: its period and the net pay of each employee in it."""
+
+    run_id: str
+    period_start: date
+    period_end: date
+    lines: tuple[NetPayLine, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "run_id", _text("run_id", self.run_id))
+        if self.period_end < self.period_start:
+            raise AnomalyError(f"run {self.run_id} ends before it starts")
+        ids = [line.employee_id for line in self.lines]
+        if len(set(ids)) != len(ids):
+            raise AnomalyError(f"run {self.run_id} lists an employee more than once")
+        object.__setattr__(self, "lines", tuple(sorted(self.lines, key=lambda x: x.employee_id)))
+
+    @property
+    def total(self) -> Decimal:
+        return sum((line.net_pay for line in self.lines), ZERO)
+
+    def net_by_employee(self) -> dict[str, Decimal]:
+        return {line.employee_id: line.net_pay for line in self.lines}
