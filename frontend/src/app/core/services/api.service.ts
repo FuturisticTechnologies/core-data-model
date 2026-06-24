@@ -78,6 +78,19 @@ export interface EmployeeCreate {
   job_title?: string | null;
 }
 
+export interface EmploymentContractCreate {
+  tenant_id?: string | null;
+  employee_id: string;
+  contract_type?: string;
+  pay_frequency?: string;
+  annual_salary?: number | null;
+  weekly_hours?: number | null;
+  effective_from: string;
+  effective_to?: string | null;
+  currency?: string;
+  is_primary?: boolean;
+}
+
 export interface PayFrequency {
   code: string;
   label: string;
