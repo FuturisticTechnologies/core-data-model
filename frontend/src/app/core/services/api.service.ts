@@ -48,6 +48,22 @@ export interface Tenant {
   updated_at: string;
 }
 
+export interface EmploymentContract {
+  id: string;
+  tenant_id: string;
+  employee_id: string;
+  contract_type: string;
+  pay_frequency: string;
+  annual_salary: number | null;
+  weekly_hours: number | null;
+  effective_from: string;
+  effective_to: string | null;
+  currency: string;
+  is_primary: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface PayFrequency {
   code: string;
   label: string;
