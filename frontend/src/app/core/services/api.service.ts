@@ -64,6 +64,20 @@ export interface EmploymentContract {
   updated_at: string;
 }
 
+export interface EmployeeCreate {
+  tenant_id?: string | null;
+  employee_number?: string | null;
+  first_name: string;
+  last_name: string;
+  email: string;
+  national_insurance_number: string;
+  tax_code?: string;
+  ni_category?: string;
+  employment_start_date: string;
+  employment_status?: string;
+  job_title?: string | null;
+}
+
 export interface PayFrequency {
   code: string;
   label: string;
