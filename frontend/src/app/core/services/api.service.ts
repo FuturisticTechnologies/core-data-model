@@ -156,6 +156,14 @@ export class ApiService {
     return this.http.get<Employee[]>(`${this.base}/employees`);
   }
 
+  getEmployee(id: string): Observable<Employee> {
+    return this.http.get<Employee>(`${this.base}/employees/${id}`);
+  }
+
+  createEmployee(payload: EmployeeCreate): Observable<Employee> {
+    return this.http.post<Employee>(`${this.base}/employees`, payload);
+  }
+
   listTenants(): Observable<Tenant[]> {
     return this.http.get<Tenant[]>(`${this.base}/tenants`);
   }
