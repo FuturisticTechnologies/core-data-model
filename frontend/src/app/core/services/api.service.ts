@@ -91,6 +91,17 @@ export interface EmploymentContractCreate {
   is_primary?: boolean;
 }
 
+export interface TenantCreate {
+  name: string;
+  legal_name: string;
+  slug: string;
+  company_registration_number?: string | null;
+  paye_reference?: string | null;
+  accounts_office_reference?: string | null;
+  default_pay_frequency?: string;
+  status?: string;
+}
+
 export interface PayFrequency {
   code: string;
   label: string;
