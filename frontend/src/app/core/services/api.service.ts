@@ -168,6 +168,10 @@ export class ApiService {
     return this.http.get<Tenant[]>(`${this.base}/tenants`);
   }
 
+  createTenant(payload: TenantCreate): Observable<Tenant> {
+    return this.http.post<Tenant>(`${this.base}/tenants`, payload);
+  }
+
   framework(): Observable<PayrollFramework> {
     return this.http.get<PayrollFramework>(`${this.base}/framework`);
   }
