@@ -108,3 +108,37 @@ Previous run `R-05` (6 May to 5 June 2026): six employees on £2,000.00 each, to
 Flagged: 5 employees, total movement -1,300.00 (absolute 5,700.00). The unflagged
 movements add +100.00, and together they make the -1,200.00 change in total net pay
 (£12,000.00 to £10,800.00).
+
+## 6. Export
+
+Two files in the shared finance CSV format (UTF-8 with a byte-order mark, every field
+quoted, LF line endings, money to two places).
+
+**Detail**, one row per flagged employee, biggest movement first within a run:
+`run_id`, `previous_run_id`, `employee_id`, `previous_net_pay`, `net_pay`, `movement`,
+`movement_percent` and `reason`.
+
+**Summary**, per run a row for each reason and then an `all` row: `run_id`,
+`previous_run_id`, `reason`, `employees`, `total_movement` and `total_absolute_movement`.
+
+## 7. Known gaps
+
+1. **Facts are supplied, not read.** The start date, leaving date and rate change date
+   come from the employee and contract records. Until those are joined in, every
+   movement is unexplained.
+2. **Net pay only.** Gross, deductions and employer cost are covered by the
+   [payroll variance report](./payroll-variance-report.md).
+3. **Only the latest rate change** is considered. An employee with two changes in
+   one period is explained by either.
+4. **Statutory pay and one-off payments** (a bonus, back pay, a statutory payment)
+   move net pay without a rate change, and are unexplained here. A fifth reason for them
+   is a sensible next step once the data is available.
+5. **No reason for the threshold.** The 10% default is a starting point to agree with
+   payroll, not a rule.
+
+## 8. Acceptance
+
+- Employees whose net pay moves by more than the agreed threshold from the previous run
+  are flagged.
+- Flags are grouped by new starter, leaver, rate change or unexplained.
+- Each run shows the employee count and total value of its flagged movements.

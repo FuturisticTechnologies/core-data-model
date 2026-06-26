@@ -47,6 +47,9 @@ changes.
 | [Reference data change log per tax year](./reference-data-change-log.md) | Data Analyst | M4 |
 | [Reference data change log (CSV)](./reference-data-change-log.csv) | Data Analyst | M4 |
 | [Reference data change log findings (CSV)](./reference-data-change-log-findings.csv) | Data Analyst | M4 |
+| [Pay run anomaly report for net pay movement](./net-pay-anomaly-report.md) | Data Analyst | M10 |
+| [Net pay anomaly example (CSV)](./net-pay-anomaly-example.csv) | Data Analyst | M10 |
+| [Net pay anomaly summary example (CSV)](./net-pay-anomaly-summary-example.csv) | Data Analyst | M10 |
 
 Add a row when you add a document. If a handbook page and a numbered
 deliverable disagree, the deliverable is the contract and the handbook is
