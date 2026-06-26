@@ -125,3 +125,49 @@ def test_a_new_starter_has_no_percentage_so_only_the_minimum_applies() -> None:
 def test_a_stable_employee_is_never_flagged() -> None:
     (move,) = [m for m in movements_between(previous_run(), current_run()) if m.employee_id == "E1"]
     assert not is_flagged(move, Threshold(percent=D("0")))
+
+
+def reason_for(employee: str, facts_list: list[EmployeeFacts] | None = None) -> Reason:
+    prev, cur = previous_run(), current_run()
+    move = next(m for m in movements_between(prev, cur) if m.employee_id == employee)
+    known = {f.employee_id: f for f in (facts_list if facts_list is not None else facts())}
+    return classify(move, known.get(employee), prev, cur)
+
+
+def test_each_reason_is_found_from_the_facts() -> None:
+    assert reason_for("E7") == Reason.NEW_STARTER
+    assert reason_for("E5") == Reason.LEAVER
+    assert reason_for("E2") == Reason.RATE_CHANGE
+
+
+def test_a_movement_with_no_known_cause_is_unexplained() -> None:
+    assert reason_for("E4") == Reason.UNEXPLAINED
+    assert reason_for("E6") == Reason.UNEXPLAINED
+
+
+def test_a_start_date_before_the_period_does_not_explain_a_new_starter() -> None:
+    late = [EmployeeFacts("E7", start_date=date(2026, 5, 20))]
+    assert reason_for("E7", late) == Reason.UNEXPLAINED
+
+
+def test_a_leaving_date_before_the_period_does_not_explain_a_leaver() -> None:
+    gone = [EmployeeFacts("E5", leaving_date=date(2026, 5, 31))]
+    assert reason_for("E5", gone) == Reason.UNEXPLAINED
+
+
+def test_a_rate_change_needs_the_employee_in_both_runs() -> None:
+    assert reason_for("E7", [EmployeeFacts("E7", rate_change_date=date(2026, 6, 10))]) == (
+        Reason.UNEXPLAINED
+    )
+
+
+def test_the_period_boundaries_are_after_the_last_run_and_up_to_this_one() -> None:
+    on_last_day = [EmployeeFacts("E2", rate_change_date=date(2026, 7, 5))]
+    on_previous_end = [EmployeeFacts("E2", rate_change_date=date(2026, 6, 5))]
+    assert reason_for("E2", on_last_day) == Reason.RATE_CHANGE
+    assert reason_for("E2", on_previous_end) == Reason.UNEXPLAINED
+
+
+def test_a_leaver_who_also_had_a_rate_change_is_a_leaver() -> None:
+    both = [EmployeeFacts("E5", leaving_date=date(2026, 6, 20), rate_change_date=date(2026, 6, 7))]
+    assert reason_for("E5", both) == Reason.LEAVER

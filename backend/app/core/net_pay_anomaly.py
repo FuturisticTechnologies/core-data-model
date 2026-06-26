@@ -183,7 +183,7 @@ def is_flagged(movement: Movement, threshold: Threshold) -> bool:
 
 def _within(day: date | None, after: date, up_to: date) -> bool:
     """Whether ``day`` falls after ``after`` and on or before ``up_to``."""
-    return day is not None and after <= day <= up_to
+    return day is not None and after < day <= up_to
 
 
 def classify(
