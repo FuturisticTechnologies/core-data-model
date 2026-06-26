@@ -172,6 +172,18 @@ export class ApiService {
     return this.http.post<Tenant>(`${this.base}/tenants`, payload);
   }
 
+  listEmploymentContracts(): Observable<EmploymentContract[]> {
+    return this.http.get<EmploymentContract[]>(`${this.base}/employment-contracts`);
+  }
+
+  getEmploymentContract(id: string): Observable<EmploymentContract> {
+    return this.http.get<EmploymentContract>(`${this.base}/employment-contracts/${id}`);
+  }
+
+  createEmploymentContract(payload: EmploymentContractCreate): Observable<EmploymentContract> {
+    return this.http.post<EmploymentContract>(`${this.base}/employment-contracts`, payload);
+  }
+
   framework(): Observable<PayrollFramework> {
     return this.http.get<PayrollFramework>(`${this.base}/framework`);
   }
