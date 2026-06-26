@@ -290,3 +290,117 @@ def build_run_report(
         current.run_id, previous.run_id, threshold, len(moves), flagged, by_reason,
         sum((m.amount for m in moves), ZERO),
     )
+
+
+def build_reports(
+    runs: Iterable[RunNet],
+    facts: Iterable[EmployeeFacts] = (),
+    threshold: Threshold | None = None,
+) -> list[RunAnomalyReport]:
+    """A report for every run after the first, each against the run before it.
+
+    Runs are taken in period order. The first run has nothing to be compared with, so it
+    has no report. Two runs with the same period, or periods that overlap, are refused:
+    "the previous run" would be ambiguous.
+    """
+    ordered = sorted(runs, key=lambda r: r.period_start)
+    for before, after in pairwise(ordered):
+        if after.period_start <= before.period_end:
+            raise AnomalyError(f"runs {before.run_id} and {after.run_id} have overlapping periods")
+    facts = list(facts)
+    return [
+        build_run_report(before, after, facts, threshold)
+        for before, after in pairwise(ordered)
+    ]
+
+
+DETAIL_COLUMNS: tuple[str, ...] = (
+    "run_id", "previous_run_id", "employee_id", "previous_net_pay", "net_pay",
+    "movement", "movement_percent", "reason",
+)
+SUMMARY_COLUMNS: tuple[str, ...] = (
+    "run_id", "previous_run_id", "reason", "employees", "total_movement", "total_absolute_movement",
+)
+
+
+def _fixed(value: Decimal | None) -> str:
+    return "" if value is None else f"{value:.2f}"
+
+
+def detail_rows(reports: Iterable[RunAnomalyReport]) -> list[dict[str, str]]:
+    """One row per flagged employee, biggest movement first within each run."""
+    rows: list[dict[str, str]] = []
+    for report in reports:
+        ordered = sorted(
+            report.flagged, key=lambda f: (-abs(f.movement.amount), f.movement.employee_id)
+        )
+        for flag in ordered:
+            move = flag.movement
+            rows.append(
+                {
+                    "run_id": report.run_id,
+                    "previous_run_id": report.previous_run_id or "",
+                    "employee_id": move.employee_id,
+                    "previous_net_pay": _fixed(move.previous_net),
+                    "net_pay": _fixed(move.current_net),
+                    "movement": _fixed(move.amount),
+                    "movement_percent": _fixed(move.percent),
+                    "reason": flag.reason.value,
+                }
+            )
+    return rows
+
+
+def summary_rows(reports: Iterable[RunAnomalyReport]) -> list[dict[str, str]]:
+    """Per run: a row for each reason (zero rows included), then an ``all`` row."""
+    rows: list[dict[str, str]] = []
+    for report in reports:
+        base = {"run_id": report.run_id, "previous_run_id": report.previous_run_id or ""}
+        for totals in report.by_reason:
+            rows.append(
+                {**base, "reason": totals.reason.value, "employees": str(totals.employees),
+                 "total_movement": _fixed(totals.total_movement),
+                 "total_absolute_movement": _fixed(totals.total_absolute)}
+            )
+        rows.append(
+            {**base, "reason": "all", "employees": str(report.flagged_employees),
+             "total_movement": _fixed(report.flagged_value),
+             "total_absolute_movement": _fixed(report.flagged_absolute)}
+        )
+    return rows
+
+
+def detail_csv(reports: Iterable[RunAnomalyReport]) -> bytes:
+    """Flagged employees in the shared finance CSV (UTF-8 with BOM, every field quoted)."""
+    return csv_bytes(DETAIL_COLUMNS, detail_rows(reports))
+
+
+def summary_csv(reports: Iterable[RunAnomalyReport]) -> bytes:
+    return csv_bytes(SUMMARY_COLUMNS, summary_rows(reports))
+
+
+__all__ = [
+    "DEFAULT_THRESHOLD_PERCENT",
+    "DETAIL_COLUMNS",
+    "REASONS",
+    "SUMMARY_COLUMNS",
+    "AnomalyError",
+    "AnomalyTieOutError",
+    "EmployeeFacts",
+    "FlaggedMovement",
+    "Movement",
+    "NetPayLine",
+    "Reason",
+    "RunAnomalyReport",
+    "RunNet",
+    "Threshold",
+    "build_reports",
+    "build_run_report",
+    "classify",
+    "detail_csv",
+    "detail_rows",
+    "is_flagged",
+    "movements_between",
+    "summary_csv",
+    "summary_rows",
+]

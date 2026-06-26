@@ -12,6 +12,8 @@ from pathlib import Path
 import pytest
 from app.core import net_pay_anomaly
 from app.core.net_pay_anomaly import (
+    DETAIL_COLUMNS,
+    SUMMARY_COLUMNS,
     AnomalyError,
     AnomalyTieOutError,
     EmployeeFacts,
@@ -19,10 +21,15 @@ from app.core.net_pay_anomaly import (
     Reason,
     RunNet,
     Threshold,
+    build_reports,
     build_run_report,
     classify,
+    detail_csv,
+    detail_rows,
     is_flagged,
     movements_between,
+    summary_csv,
+    summary_rows,
 )
 
 D = Decimal
@@ -230,3 +237,63 @@ def test_a_report_that_does_not_tie_out_is_refused(monkeypatch: pytest.MonkeyPat
     )
     with pytest.raises(AnomalyTieOutError, match="PR-ANOM-01"):
         build_run_report(previous_run(), current_run(), facts())
+
+
+def three_runs() -> list[RunNet]:
+    third = run(
+        "R-07", date(2026, 7, 6), date(2026, 8, 5), E1="2000.00", E2="2400.00", E7="1800.00"
+    )
+    return [third, current_run(), previous_run()]
+
+
+def test_each_run_after_the_first_is_compared_with_the_one_before_it() -> None:
+    reports = build_reports(three_runs(), facts())
+    assert [(r.run_id, r.previous_run_id) for r in reports] == [("R-06", "R-05"), ("R-07", "R-06")]
+
+
+def test_a_single_run_has_nothing_to_compare_with() -> None:
+    assert build_reports([previous_run()]) == []
+
+
+def test_runs_with_overlapping_periods_are_refused() -> None:
+    clash = run("R-X", date(2026, 6, 1), date(2026, 6, 30), E1="1")
+    with pytest.raises(AnomalyError, match="overlapping periods"):
+        build_reports([previous_run(), clash])
+
+
+def test_detail_rows_list_flagged_employees_biggest_movement_first() -> None:
+    rows = detail_rows(build_reports([previous_run(), current_run()], facts()))
+    assert [r["employee_id"] for r in rows] == ["E5", "E7", "E6", "E4", "E2"]
+    assert tuple(rows[0]) == DETAIL_COLUMNS
+    assert rows[0]["movement"] == "-2000.00" and rows[0]["movement_percent"] == "-100.00"
+    assert rows[1]["movement_percent"] == ""
+
+
+def test_summary_rows_have_every_reason_then_an_all_row() -> None:
+    rows = summary_rows(build_reports([previous_run(), current_run()], facts()))
+    assert [r["reason"] for r in rows] == [
+        "new_starter", "leaver", "rate_change", "unexplained", "all"
+    ]
+    assert tuple(rows[0]) == SUMMARY_COLUMNS
+    assert (rows[-1]["employees"], rows[-1]["total_movement"]) == ("5", "-1300.00")
+
+
+def test_files_are_utf8_with_a_bom_and_every_field_quoted() -> None:
+    reports = build_reports([previous_run(), current_run()], facts())
+    files = ((detail_csv(reports), DETAIL_COLUMNS), (summary_csv(reports), SUMMARY_COLUMNS))
+    for data, columns in files:
+        assert data.startswith(b"\xef\xbb\xbf")
+        assert data.decode("utf-8-sig").splitlines()[0] == ",".join(f'"{c}"' for c in columns)
+
+
+def example_bytes() -> bytes:
+    return detail_csv(build_reports([previous_run(), current_run()], facts()))
+
+
+def summary_bytes() -> bytes:
+    return summary_csv(build_reports([previous_run(), current_run()], facts()))
+
+
+def test_worked_examples_are_what_the_report_produces() -> None:
+    assert (HANDBOOK / "net-pay-anomaly-example.csv").read_bytes() == example_bytes()
+    assert (HANDBOOK / "net-pay-anomaly-summary-example.csv").read_bytes() == summary_bytes()
