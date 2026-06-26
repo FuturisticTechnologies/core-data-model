@@ -32,6 +32,15 @@ describe('ApiService', () => {
     req.flush([]);
   });
 
+  it('posts a new tenant', () => {
+    const payload = { name: 'Acme', legal_name: 'Acme Ltd', slug: 'acme' };
+    api.createTenant(payload).subscribe();
+    const req = http.expectOne('/api/v1/tenants');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual(payload);
+    req.flush({});
+  });
+
   it('posts a new employment contract', () => {
     const payload = { employee_id: 'e1', effective_from: '2026-04-06' };
     api.createEmploymentContract(payload).subscribe();
