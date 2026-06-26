@@ -54,8 +54,8 @@ export interface EmploymentContract {
   employee_id: string;
   contract_type: string;
   pay_frequency: string;
-  annual_salary: number | null;
-  weekly_hours: number | null;
+  annual_salary: string | null;
+  weekly_hours: string | null;
   effective_from: string;
   effective_to: string | null;
   currency: string;
