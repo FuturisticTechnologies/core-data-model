@@ -69,3 +69,42 @@ Someone who is a leaver and also had a rate change is reported as a leaver, as t
 the stronger explanation. The facts come from the employee record: start date, leaving
 date and the effective date of the latest pay rate change. They are supplied by the
 caller; this report does not look them up.
+
+## 5. Report for a run
+
+For each run the report gives:
+
+- the number of employees compared;
+- the flagged employees, each with previous net, current net, movement, percentage
+  and reason;
+- **by reason**, the employee count, the total movement (signed) and the total of the
+  absolute movements. Every reason is listed, with zeros where nothing was flagged;
+- **all**: the employee count and the total value of the flagged movements.
+
+The signed total can hide large movements that cancel out, which is why the absolute
+total is shown as well.
+
+### Tie-out
+
+Every employee's movement, flagged or not, must add up to the change in the run's total
+net pay. If it does not, the report is refused (check code `PR-ANOM-01`). A list of
+anomalies that does not reconcile to the run cannot be trusted.
+
+### Worked example
+
+Previous run `R-05` (6 May to 5 June 2026): six employees on £2,000.00 each, total
+£12,000.00. Current run `R-06` (6 June to 5 July 2026), threshold 10%:
+
+| Employee | Previous | Current | Movement | % | Flagged | Reason |
+|---|---|---|---|---|---|---|
+| E1 | 2,000.00 | 2,000.00 | 0.00 | 0.00 | no | |
+| E2 | 2,000.00 | 2,400.00 | +400.00 | +20.00 | yes | Rate change (from 6 June) |
+| E3 | 2,000.00 | 2,100.00 | +100.00 | +5.00 | no | |
+| E4 | 2,000.00 | 1,500.00 | -500.00 | -25.00 | yes | Unexplained |
+| E5 | 2,000.00 | none | -2,000.00 | -100.00 | yes | Leaver (left 20 June) |
+| E6 | 2,000.00 | 1,000.00 | -1,000.00 | -50.00 | yes | Unexplained |
+| E7 | none | 1,800.00 | +1,800.00 | none | yes | New starter (from 15 June) |
+
+Flagged: 5 employees, total movement -1,300.00 (absolute 5,700.00). The unflagged
+movements add +100.00, and together they make the -1,200.00 change in total net pay
+(£12,000.00 to £10,800.00).

@@ -19,6 +19,7 @@ from app.core.net_pay_anomaly import (
     Reason,
     RunNet,
     Threshold,
+    build_run_report,
     classify,
     is_flagged,
     movements_between,
@@ -171,3 +172,61 @@ def test_the_period_boundaries_are_after_the_last_run_and_up_to_this_one() -> No
 def test_a_leaver_who_also_had_a_rate_change_is_a_leaver() -> None:
     both = [EmployeeFacts("E5", leaving_date=date(2026, 6, 20), rate_change_date=date(2026, 6, 7))]
     assert reason_for("E5", both) == Reason.LEAVER
+
+
+def report():
+    return build_run_report(previous_run(), current_run(), facts())
+
+
+def test_the_report_flags_the_right_employees_with_their_reasons() -> None:
+    assert {f.movement.employee_id: f.reason for f in report().flagged} == {
+        "E2": Reason.RATE_CHANGE, "E4": Reason.UNEXPLAINED, "E5": Reason.LEAVER,
+        "E6": Reason.UNEXPLAINED, "E7": Reason.NEW_STARTER,
+    }
+    assert report().employees_compared == 7
+
+
+def test_the_report_gives_the_employee_count_and_value_by_reason() -> None:
+    totals = {
+        t.reason: (t.employees, t.total_movement, t.total_absolute) for t in report().by_reason
+    }
+    assert totals == {
+        Reason.NEW_STARTER: (1, D("1800.00"), D("1800.00")),
+        Reason.LEAVER: (1, D("-2000.00"), D("2000.00")),
+        Reason.RATE_CHANGE: (1, D("400.00"), D("400.00")),
+        Reason.UNEXPLAINED: (2, D("-1500.00"), D("1500.00")),
+    }
+
+
+def test_the_run_totals_are_the_flagged_count_and_value() -> None:
+    r = report()
+    assert r.flagged_employees == 5
+    assert r.flagged_value == D("-1300.00") and r.flagged_absolute == D("5700.00")
+
+
+def test_flagged_and_unflagged_movements_add_up_to_the_change_in_net_pay() -> None:
+    r = report()
+    assert r.total_movement == current_run().total - previous_run().total == D("-1200.00")
+    assert r.total_movement - r.flagged_value == D("100.00")
+
+
+def test_every_reason_is_present_even_when_nothing_was_flagged() -> None:
+    quiet = build_run_report(previous_run(), previous_run())
+    assert [t.employees for t in quiet.by_reason] == [0, 0, 0, 0]
+    assert quiet.flagged_employees == 0 and quiet.flagged_value == D("0")
+
+
+def test_a_looser_threshold_flags_fewer() -> None:
+    loose = build_run_report(previous_run(), current_run(), facts(), Threshold(percent=D("30")))
+    assert {f.movement.employee_id for f in loose.flagged} == {"E5", "E6", "E7"}
+
+
+def test_a_report_that_does_not_tie_out_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    real = net_pay_anomaly.movements_between
+    monkeypatch.setattr(
+        net_pay_anomaly,
+        "movements_between",
+        lambda a, b: [m for m in real(a, b) if m.employee_id != "E2"],
+    )
+    with pytest.raises(AnomalyTieOutError, match="PR-ANOM-01"):
+        build_run_report(previous_run(), current_run(), facts())

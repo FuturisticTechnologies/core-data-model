@@ -209,3 +209,84 @@ def classify(
         ):
             return Reason.RATE_CHANGE
     return Reason.UNEXPLAINED
+
+
+@dataclass(frozen=True)
+class FlaggedMovement:
+    run_id: str
+    movement: Movement
+    reason: Reason
+
+
+@dataclass(frozen=True)
+class ReasonTotals:
+    reason: Reason
+    employees: int
+    total_movement: Decimal
+    total_absolute: Decimal
+
+
+@dataclass(frozen=True)
+class RunAnomalyReport:
+    """The flagged movements for one run, with counts and values by reason."""
+
+    run_id: str
+    previous_run_id: str | None
+    threshold: Threshold
+    employees_compared: int
+    flagged: tuple[FlaggedMovement, ...]
+    by_reason: tuple[ReasonTotals, ...]
+    total_movement: Decimal
+
+    @property
+    def flagged_employees(self) -> int:
+        return len(self.flagged)
+
+    @property
+    def flagged_value(self) -> Decimal:
+        return sum((f.movement.amount for f in self.flagged), ZERO)
+
+    @property
+    def flagged_absolute(self) -> Decimal:
+        return sum((abs(f.movement.amount) for f in self.flagged), ZERO)
+
+
+def build_run_report(
+    previous: RunNet,
+    current: RunNet,
+    facts: Iterable[EmployeeFacts] = (),
+    threshold: Threshold | None = None,
+) -> RunAnomalyReport:
+    """Flag the movements in ``current`` against ``previous`` and give each a reason.
+
+    The report ties out before it is returned: every employee's movement, flagged or
+    not, adds up to the change in the run's net pay. If it does not, the report is
+    refused, because a list of anomalies that does not reconcile cannot be trusted.
+    """
+    threshold = threshold or Threshold()
+    known = {f.employee_id: f for f in facts}
+    moves = movements_between(previous, current)
+    if sum((m.amount for m in moves), ZERO) != current.total - previous.total:
+        raise AnomalyTieOutError(
+            f"{CHECK_CODE} run {current.run_id}: movements add up to "
+            f"{sum((m.amount for m in moves), ZERO)} but net pay changed by "
+            f"{current.total - previous.total}"
+        )
+    flagged = tuple(
+        FlaggedMovement(current.run_id, m, classify(m, known.get(m.employee_id), previous, current))
+        for m in moves
+        if is_flagged(m, threshold)
+    )
+    by_reason = tuple(
+        ReasonTotals(
+            reason,
+            sum(1 for f in flagged if f.reason == reason),
+            sum((f.movement.amount for f in flagged if f.reason == reason), ZERO),
+            sum((abs(f.movement.amount) for f in flagged if f.reason == reason), ZERO),
+        )
+        for reason in REASONS
+    )
+    return RunAnomalyReport(
+        current.run_id, previous.run_id, threshold, len(moves), flagged, by_reason,
+        sum((m.amount for m in moves), ZERO),
+    )
