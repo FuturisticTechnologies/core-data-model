@@ -170,4 +170,29 @@ export class EmployeeFormComponent implements OnInit {
     }
     return 'Invalid value';
   }
+
+  submit(): void {
+    if (this.form.invalid || this.saving()) {
+      this.form.markAllAsTouched();
+      return;
+    }
+    this.saving.set(true);
+    this.error.set(null);
+    const v = this.form.getRawValue();
+    this.api
+      .createEmployee({
+        ...v,
+        job_title: v.job_title.trim() || null,
+      })
+      .subscribe({
+        next: () => {
+          this.saving.set(false);
+          void this.router.navigateByUrl('/employees');
+        },
+        error: (err) => {
+        this.saving.set(false);
+        this.error.set(err?.message ?? 'Unknown error');
+      },
+      });
+  }
 }
