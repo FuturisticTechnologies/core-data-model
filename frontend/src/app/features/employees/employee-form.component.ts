@@ -1,9 +1,9 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
-import { ApiService } from '../../core/services/api.service';
+import { ApiService, CatalogItem } from '../../core/services/api.service';
 import {
   niNumberValidator,
   taxCodeValidator,
@@ -88,12 +88,12 @@ import {
     </section>
   `,
 })
-export class EmployeeFormComponent {
+export class EmployeeFormComponent implements OnInit {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
 
-  readonly niCategories = signal<CatalogItem[]>([{ code: 'A', label: 'Standard' }]);
+  readonly niCategories = signal<CatalogItem[]>([]);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
 
@@ -108,4 +108,11 @@ export class EmployeeFormComponent {
     employment_status: ['active', Validators.required],
     job_title: ['', Validators.maxLength(150)],
   });
+
+  ngOnInit(): void {
+    this.api.framework().subscribe({
+      next: (framework) => this.niCategories.set(framework.ni_categories),
+      error: () => this.error.set('Could not load NI categories'),
+    });
+  }
 }
