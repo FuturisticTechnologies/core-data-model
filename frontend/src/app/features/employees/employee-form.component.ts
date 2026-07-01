@@ -26,26 +26,41 @@ import {
         <label>
           First name
           <input formControlName="first_name" autocomplete="given-name" />
+          @if (showError('first_name')) {
+            <span class="pf-field-error">{{ errorFor('first_name') }}</span>
+          }
         </label>
 
         <label>
           Last name
           <input formControlName="last_name" autocomplete="family-name" />
+          @if (showError('last_name')) {
+            <span class="pf-field-error">{{ errorFor('last_name') }}</span>
+          }
         </label>
 
         <label>
           Email
           <input type="email" formControlName="email" autocomplete="off" />
+          @if (showError('email')) {
+            <span class="pf-field-error">{{ errorFor('email') }}</span>
+          }
         </label>
 
         <label>
           NI number
           <input formControlName="national_insurance_number" placeholder="AB123456C" autocomplete="off" />
+          @if (showError('national_insurance_number')) {
+            <span class="pf-field-error">{{ errorFor('national_insurance_number') }}</span>
+          }
         </label>
 
         <label>
           Tax code
           <input formControlName="tax_code" placeholder="1257L" autocomplete="off" />
+          @if (showError('tax_code')) {
+            <span class="pf-field-error">{{ errorFor('tax_code') }}</span>
+          }
         </label>
 
         <label>
@@ -55,11 +70,17 @@ import {
               <option [value]="c.code">{{ c.code }} - {{ c.label }}</option>
             }
           </select>
+          @if (showError('ni_category')) {
+            <span class="pf-field-error">{{ errorFor('ni_category') }}</span>
+          }
         </label>
 
         <label>
           Start date
           <input type="date" formControlName="employment_start_date" />
+          @if (showError('employment_start_date')) {
+            <span class="pf-field-error">{{ errorFor('employment_start_date') }}</span>
+          }
         </label>
 
         <label>
@@ -69,11 +90,17 @@ import {
             <option value="on_leave">On leave</option>
             <option value="terminated">Terminated</option>
           </select>
+          @if (showError('employment_status')) {
+            <span class="pf-field-error">{{ errorFor('employment_status') }}</span>
+          }
         </label>
 
         <label>
           Job title
           <input formControlName="job_title" />
+          @if (showError('job_title')) {
+            <span class="pf-field-error">{{ errorFor('job_title') }}</span>
+          }
         </label>
 
         @if (error()) {
@@ -114,5 +141,33 @@ export class EmployeeFormComponent implements OnInit {
       next: (framework) => this.niCategories.set(framework.ni_categories),
       error: () => this.error.set('Could not load NI categories'),
     });
+  }
+
+  showError(name: string): boolean {
+    const control = this.form.get(name);
+    return !!control && control.invalid && (control.touched || control.dirty);
+  }
+
+  errorFor(name: string): string {
+    const errors = this.form.get(name)?.errors;
+    if (!errors) {
+      return '';
+    }
+    if (errors['required']) {
+      return 'This field is required';
+    }
+    if (errors['email']) {
+      return 'Enter a valid email address';
+    }
+    if (errors['niNumber']) {
+      return 'Use the format AB123456C';
+    }
+    if (errors['taxCode']) {
+      return 'Enter a valid tax code, e.g. 1257L';
+    }
+    if (errors['maxlength']) {
+      return 'Maximum ' + errors['maxlength'].requiredLength + ' characters';
+    }
+    return 'Invalid value';
   }
 }
