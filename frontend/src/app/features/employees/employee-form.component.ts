@@ -114,6 +114,99 @@ import {
       </form>
     </section>
   `,
+  styles: [
+    `
+      .pf-page {
+        max-width: 760px;
+      }
+
+      h1 {
+        margin: 4px 0;
+      }
+
+      .pf-back {
+        font-size: 13px;
+      }
+
+      .pf-muted {
+        color: var(--pf-color-ink-muted);
+        margin: 0 0 20px;
+      }
+
+      .pf-form {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        background: var(--pf-color-surface);
+        border-radius: var(--pf-radius);
+        box-shadow: var(--pf-shadow);
+        padding: 24px;
+      }
+
+      label {
+        display: grid;
+        gap: 6px;
+        font-size: 13px;
+        color: var(--pf-color-ink-muted);
+        align-content: start;
+      }
+
+      input,
+      select {
+        border: 1px solid var(--pf-color-border);
+        border-radius: var(--pf-radius);
+        padding: 10px 12px;
+        font: inherit;
+        color: var(--pf-color-ink);
+        background: #fff;
+      }
+
+      input.ng-invalid.ng-touched,
+      select.ng-invalid.ng-touched {
+        border-color: var(--pf-color-danger);
+      }
+
+      .pf-field-error,
+      .pf-error {
+        color: var(--pf-color-danger);
+        font-size: 12px;
+        margin: 0;
+      }
+
+      .pf-error,
+      .pf-form__actions {
+        grid-column: 1 / -1;
+      }
+
+      .pf-form__actions {
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        gap: 16px;
+      }
+
+      button {
+        border: 0;
+        border-radius: var(--pf-radius);
+        background: var(--pf-color-primary);
+        color: #fff;
+        padding: 11px 16px;
+        font-weight: 600;
+        cursor: pointer;
+
+        &:disabled {
+          opacity: 0.6;
+          cursor: default;
+        }
+      }
+
+      @media (max-width: 640px) {
+        .pf-form {
+          grid-template-columns: 1fr;
+        }
+      }
+    `,
+  ],
 })
 export class EmployeeFormComponent implements OnInit {
   private readonly fb = inject(NonNullableFormBuilder);
