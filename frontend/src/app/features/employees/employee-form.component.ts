@@ -287,12 +287,14 @@ export class EmployeeFormComponent implements OnInit {
           void this.router.navigateByUrl('/employees');
         },
         error: (err) => {
-        this.saving.set(false);
-        const detail = err?.error?.detail;
-        this.error.set(
-          typeof detail === 'string' ? detail : 'Could not create employee. Check the form and try again.',
-        );
-      },
+          this.saving.set(false);
+          const detail = err?.error?.detail;
+          this.error.set(
+            typeof detail === 'string'
+              ? detail
+              : 'Could not create employee. Check the form and try again.',
+          );
+        },
       });
   }
 }
