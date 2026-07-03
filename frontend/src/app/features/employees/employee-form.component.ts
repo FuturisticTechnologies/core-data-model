@@ -288,7 +288,10 @@ export class EmployeeFormComponent implements OnInit {
         },
         error: (err) => {
         this.saving.set(false);
-        this.error.set(err?.message ?? 'Unknown error');
+        const detail = err?.error?.detail;
+        this.error.set(
+          typeof detail === 'string' ? detail : 'Could not create employee. Check the form and try again.',
+        );
       },
       });
   }
