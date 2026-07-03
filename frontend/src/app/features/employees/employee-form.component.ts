@@ -6,6 +6,8 @@ import { Router, RouterLink } from '@angular/router';
 import { ApiService, CatalogItem } from '../../core/services/api.service';
 import {
   niNumberValidator,
+  normaliseNiNumber,
+  normaliseTaxCode,
   taxCodeValidator,
 } from '../../core/validators/employee.validators';
 
@@ -275,6 +277,8 @@ export class EmployeeFormComponent implements OnInit {
     this.api
       .createEmployee({
         ...v,
+        national_insurance_number: normaliseNiNumber(v.national_insurance_number),
+        tax_code: normaliseTaxCode(v.tax_code),
         job_title: v.job_title.trim() || null,
       })
       .subscribe({
