@@ -17,6 +17,7 @@ from app.core.year_end_reconciliation import (
     Measure,
     PayRunTotals,
     ReconciliationError,
+    employee_differences,
     run_differences,
     validate_inputs,
 )

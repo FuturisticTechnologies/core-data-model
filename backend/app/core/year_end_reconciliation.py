@@ -201,3 +201,61 @@ def run_differences(
                            stored[measure], summed, cause)
             )
     return found
+
+
+def employee_differences(
+    runs: Iterable[PayRunTotals],
+    lines: Iterable[EmployeeRunLine],
+    year_end: Iterable[EmployeeYearEnd],
+) -> list[Difference]:
+    """Each employee's year-end figure against the sum of their lines in that tax year.
+
+    The tax year of a line is the tax year of its pay run's pay date. Employees with
+    lines but no year-end record are compared with zero, so they are not missed.
+    """
+    runs, lines, year_end = list(runs), list(lines), list(year_end)
+    validate_inputs(runs, lines)
+    year_of = {r.run_id: r.tax_year for r in runs}
+    recorded: dict[tuple[str, str], EmployeeYearEnd] = {}
+    for item in year_end:
+        key = (item.tax_year, item.employee_id)
+        if key in recorded:
+            raise ReconciliationError(f"{item.tax_year} lists employee {item.employee_id} twice")
+        recorded[key] = item
+    summed: dict[tuple[str, str], list[EmployeeRunLine]] = defaultdict(list)
+    for line in lines:
+        summed[(year_of[line.run_id], line.employee_id)].append(line)
+    found: list[Difference] = []
+    for tax_year, employee in sorted(recorded.keys() | summed.keys()):
+        mine = summed.get((tax_year, employee), [])
+        target = recorded.get((tax_year, employee))
+        control = (
+            _amounts(f"{tax_year} employee {employee}", target)
+            if target
+            else dict.fromkeys(MEASURES, ZERO)
+        )
+        others = [
+            line for line in lines
+            if line.employee_id == employee and year_of[line.run_id] == tax_year
+        ]
+        for measure in MEASURES:
+            total = sum((getattr(x, measure.value) for x in mine), ZERO)
+            gap = control[measure] - total
+            if gap == ZERO:
+                continue
+            in_other_year = any(getattr(x, measure.value) in (gap, -gap) for x in others)
+            if not mine:
+                cause = (
+                    Cause.LINE_IN_OTHER_TAX_YEAR if in_other_year else Cause.NO_LINES_FOR_EMPLOYEE
+                )
+            elif _is_rounding(gap, len(mine)):
+                cause = Cause.ROUNDING
+            elif in_other_year:
+                cause = Cause.LINE_IN_OTHER_TAX_YEAR
+            else:
+                cause = Cause.UNEXPLAINED
+            found.append(
+                Difference("employee", CHECK_EMPLOYEE, tax_year, "", employee, measure,
+                           control[measure], total, cause)
+            )
+    return found
