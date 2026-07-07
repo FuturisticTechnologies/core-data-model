@@ -11,15 +11,21 @@ from pathlib import Path
 
 import pytest
 from app.core.year_end_reconciliation import (
+    DIFFERENCE_COLUMNS,
+    TOTAL_COLUMNS,
     Cause,
     EmployeeRunLine,
     EmployeeYearEnd,
     Measure,
     PayRunTotals,
     ReconciliationError,
+    difference_csv,
+    difference_rows,
     employee_differences,
     reconcile_year_end,
     run_differences,
+    total_csv,
+    total_rows,
     validate_inputs,
 )
 
@@ -248,3 +254,44 @@ def test_a_year_with_only_year_end_figures_still_gets_a_report() -> None:
     only = reconcile_year_end([], [], [year_end("2024/25", "E1", "10", "0", "0")])
     assert [r.tax_year for r in only] == ["2024/25"]
     assert [d.cause for d in only[0].differences] == [Cause.NO_LINES_FOR_EMPLOYEE]
+
+
+def test_difference_rows_list_pay_runs_first_then_employees() -> None:
+    rows = difference_rows(reports())
+    levels = [r["level"] for r in rows]
+    assert levels == ["run", "run", "employee", "employee", "employee", "employee"]
+    assert tuple(rows[0]) == DIFFERENCE_COLUMNS
+    first = (rows[0]["pay_run_id"], rows[0]["measure"], rows[0]["difference"])
+    assert first == ("R-2026-05", "employer_ni", "0.01")
+    assert rows[1]["cause"] == "an_employee_line_is_not_in_the_run_total"
+
+
+def test_total_rows_have_a_row_per_tax_year_and_measure() -> None:
+    rows = total_rows(reports())
+    assert len(rows) == 6 and tuple(rows[0]) == TOTAL_COLUMNS
+    plain = total_rows(reconcile_year_end(runs(), lines()))
+    assert plain[0]["year_end"] == ""
+
+
+def test_files_are_utf8_with_a_bom_and_every_field_quoted() -> None:
+    files = (
+        (difference_csv(reports()), DIFFERENCE_COLUMNS),
+        (total_csv(reports()), TOTAL_COLUMNS),
+    )
+    for data, columns in files:
+        assert data.startswith(b"\xef\xbb\xbf")
+        assert data.decode("utf-8-sig").splitlines()[0] == ",".join(f'"{c}"' for c in columns)
+
+
+def example_bytes() -> bytes:
+    return difference_csv(reports())
+
+
+def totals_bytes() -> bytes:
+    return total_csv(reports())
+
+
+def test_worked_examples_are_what_the_reconciliation_produces() -> None:
+    differences = HANDBOOK / "year-end-reconciliation-differences-example.csv"
+    assert differences.read_bytes() == example_bytes()
+    assert (HANDBOOK / "year-end-reconciliation-totals-example.csv").read_bytes() == totals_bytes()

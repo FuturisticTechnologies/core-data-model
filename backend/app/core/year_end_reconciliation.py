@@ -325,3 +325,95 @@ def reconcile_year_end(
         mine = tuple(d for d in differences if d.tax_year == year)
         reports.append(YearEndReport(year, tuple(totals), mine))
     return reports
+
+
+DIFFERENCE_COLUMNS: tuple[str, ...] = (
+    "tax_year", "level", "check", "pay_run_id", "employee_id", "measure",
+    "control_value", "employee_lines", "difference", "cause",
+)
+TOTAL_COLUMNS: tuple[str, ...] = (
+    "tax_year", "measure", "employee_lines", "pay_runs", "pay_run_difference",
+    "year_end", "year_end_difference",
+)
+
+
+def _fixed(value: Decimal | None) -> str:
+    return "" if value is None else f"{value:.2f}"
+
+
+def difference_rows(reports: Iterable[YearEndReport]) -> list[dict[str, str]]:
+    """Every difference, by tax year, then pay runs, then employees."""
+    rows = []
+    for report in reports:
+        ordered = sorted(
+            report.differences,
+            key=lambda d: (d.level != "run", d.run_id, d.employee_id, d.measure.value),
+        )
+        for diff in ordered:
+            rows.append(
+                {
+                    "tax_year": diff.tax_year,
+                    "level": diff.level,
+                    "check": diff.check,
+                    "pay_run_id": diff.run_id,
+                    "employee_id": diff.employee_id,
+                    "measure": diff.measure.value,
+                    "control_value": _fixed(diff.control),
+                    "employee_lines": _fixed(diff.lines),
+                    "difference": _fixed(diff.difference),
+                    "cause": diff.cause.value,
+                }
+            )
+    return rows
+
+
+def total_rows(reports: Iterable[YearEndReport]) -> list[dict[str, str]]:
+    """The totals by tax year and measure, with each difference alongside."""
+    return [
+        {
+            "tax_year": report.tax_year,
+            "measure": t.measure.value,
+            "employee_lines": _fixed(t.employee_lines),
+            "pay_runs": _fixed(t.pay_runs),
+            "pay_run_difference": _fixed(t.run_difference),
+            "year_end": _fixed(t.year_end),
+            "year_end_difference": _fixed(t.year_end_difference),
+        }
+        for report in reports
+        for t in report.totals
+    ]
+
+
+def difference_csv(reports: Iterable[YearEndReport]) -> bytes:
+    """Differences in the shared finance CSV (UTF-8 with BOM, every field quoted)."""
+    return csv_bytes(DIFFERENCE_COLUMNS, difference_rows(reports))
+
+
+def total_csv(reports: Iterable[YearEndReport]) -> bytes:
+    return csv_bytes(TOTAL_COLUMNS, total_rows(reports))
+
+
+__all__ = [
+    "CHECK_EMPLOYEE",
+    "CHECK_RUN",
+    "DIFFERENCE_COLUMNS",
+    "MEASURES",
+    "TOTAL_COLUMNS",
+    "Cause",
+    "Difference",
+    "EmployeeRunLine",
+    "EmployeeYearEnd",
+    "Measure",
+    "MeasureTotals",
+    "PayRunTotals",
+    "ReconciliationError",
+    "YearEndReport",
+    "difference_csv",
+    "difference_rows",
+    "employee_differences",
+    "reconcile_year_end",
+    "run_differences",
+    "total_csv",
+    "total_rows",
+    "validate_inputs",
+]
