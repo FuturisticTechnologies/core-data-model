@@ -236,7 +236,7 @@ def employee_differences(
         )
         others = [
             line for line in lines
-            if line.employee_id == employee and year_of[line.run_id] == tax_year
+            if line.employee_id == employee and year_of[line.run_id] != tax_year
         ]
         for measure in MEASURES:
             total = sum((getattr(x, measure.value) for x in mine), ZERO)

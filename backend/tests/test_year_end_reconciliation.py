@@ -149,3 +149,51 @@ def test_runs_are_checked_in_pay_date_order_and_carry_their_tax_year() -> None:
     diffs = run_differences(list(reversed(runs())), lines())
     assert [d.tax_year for d in diffs] == ["2026/27", "2026/27"]
     assert all(d.level == "run" and d.check == "YE-RUN-01" for d in diffs)
+
+
+def employees() -> dict[tuple[str, str, str], tuple[Decimal, Cause]]:
+    diffs = employee_differences(runs(), lines(), recorded())
+    return {(d.tax_year, d.employee_id, d.measure.value): (d.difference, d.cause) for d in diffs}
+
+
+def test_only_the_employees_that_do_not_agree_with_their_year_end_are_listed() -> None:
+    assert {key[:2] for key in employees()} == {("2026/27", "E2"), ("2026/27", "E3")}
+
+
+def test_an_employee_with_lines_and_a_gap_nothing_explains_is_unexplained() -> None:
+    assert employees()[("2026/27", "E2", "tax")] == (D("10.00"), Cause.UNEXPLAINED)
+
+
+def test_a_year_end_figure_that_is_a_line_in_another_tax_year_names_that_cause() -> None:
+    for measure, amount in (("tax", "50.00"), ("employee_ni", "20.00"), ("employer_ni", "25.00")):
+        assert employees()[("2026/27", "E3", measure)] == (D(amount), Cause.LINE_IN_OTHER_TAX_YEAR)
+
+
+def test_an_employee_with_no_lines_and_no_other_year_line_is_named() -> None:
+    (diff,) = employee_differences(
+        runs()[:1],
+        [line("R-2026-03", "E1", "0", "0", "0")],
+        [year_end("2026/27", "E9", "40", "0", "0")],
+    )
+    assert diff.cause == Cause.NO_LINES_FOR_EMPLOYEE and diff.employee_id == "E9"
+
+
+def test_an_employee_with_lines_but_no_year_end_record_is_compared_with_zero() -> None:
+    diffs = employee_differences(runs(), lines(), recorded()[:-1])
+    extra = [d for d in diffs if d.employee_id == "E3" and d.tax_year == "2026/27"]
+    assert extra == []  # E3 has no lines that year either
+    without_e1 = [y for y in recorded() if y.employee_id != "E1"]
+    missing = employee_differences(runs(), lines(), without_e1)
+    assert {(d.tax_year, d.employee_id) for d in missing if d.employee_id == "E1"} == {
+        ("2025/26", "E1"), ("2026/27", "E1")
+    }
+    assert all(d.control == D("0.00") for d in missing if d.employee_id == "E1")
+
+
+def test_the_year_end_cannot_list_an_employee_twice_for_a_year() -> None:
+    with pytest.raises(ReconciliationError, match="twice"):
+        employee_differences(runs(), lines(), [*recorded(), recorded()[0]])
+
+
+def test_employee_differences_carry_their_check_code() -> None:
+    assert {d.check for d in employee_differences(runs(), lines(), recorded())} == {"YE-EMP-01"}
