@@ -42,3 +42,19 @@ of a line is the tax year of its run.
 Inputs are checked first. A pay run listed twice, an employee with two lines in one run,
 or lines for a pay run that is not given all stop the report: a stray line is a defect
 to look at, not something to skip.
+
+## 4. Reconciliation levels
+
+| Level | Check | Control value | Compared with |
+|---|---|---|---|
+| Pay run | `YE-RUN-01` | The totals stored on the pay run | The sum of that run's employee lines |
+| Employee | `YE-EMP-01` | The employee's year-end figure | The sum of their lines in the tax year |
+| Tax year | totals | The pay run totals and year-end totals for the year | The sum of all employee lines in the year |
+
+Differences are control **less** lines: positive means the lines add up to too little.
+The tax year totals are shown with the difference at each level alongside, so run-level
+differences add up to the tax year's pay run difference (a test checks that).
+
+Without year-end figures only the pay run level is checked, and the year-end totals are
+left empty, not zero. An employee with lines but no year-end record is compared with
+zero, so they are not missed.

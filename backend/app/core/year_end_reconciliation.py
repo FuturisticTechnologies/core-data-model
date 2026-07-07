@@ -137,3 +137,67 @@ def validate_inputs(runs: Iterable[PayRunTotals], lines: Iterable[EmployeeRunLin
     stray = sorted({line.run_id for line in lines} - set(run_ids))
     if stray:
         raise ReconciliationError(f"lines for pay runs that are not given: {', '.join(stray)}")
+
+
+@dataclass(frozen=True)
+class Difference:
+    """A control value and the employee lines that should add up to it, and the gap."""
+
+    level: str
+    check: str
+    tax_year: str
+    run_id: str
+    employee_id: str
+    measure: Measure
+    control: Decimal
+    lines: Decimal
+    cause: Cause
+
+    @property
+    def difference(self) -> Decimal:
+        """Control less lines: positive when the lines add up to too little."""
+        return self.control - self.lines
+
+
+def _is_rounding(difference: Decimal, line_count: int) -> bool:
+    return abs(difference) <= ROUNDING_PER_LINE * max(line_count, 1)
+
+
+def run_differences(
+    runs: Iterable[PayRunTotals], lines: Iterable[EmployeeRunLine]
+) -> list[Difference]:
+    """Each pay run's stored total against the sum of its employee lines, per measure.
+
+    A difference is given the first cause that fits: within a penny a line (rounding), no
+    lines at all for the run, the lines exceeding the total by exactly one line (that
+    line is not in the total), or the total exceeding the lines with nothing to match.
+    """
+    runs, lines = list(runs), list(lines)
+    validate_inputs(runs, lines)
+    by_run: dict[str, list[EmployeeRunLine]] = defaultdict(list)
+    for line in lines:
+        by_run[line.run_id].append(line)
+    found: list[Difference] = []
+    for run in sorted(runs, key=lambda r: (r.pay_date, r.run_id)):
+        mine = by_run.get(run.run_id, [])
+        stored = _amounts(f"run {run.run_id}", run)
+        for measure in MEASURES:
+            summed = sum((getattr(x, measure.value) for x in mine), ZERO)
+            gap = stored[measure] - summed
+            if gap == ZERO:
+                continue
+            if not mine:
+                cause = Cause.NO_LINES_FOR_RUN
+            elif _is_rounding(gap, len(mine)):
+                cause = Cause.ROUNDING
+            elif gap < ZERO and any(getattr(x, measure.value) == -gap for x in mine):
+                cause = Cause.LINE_NOT_IN_RUN_TOTAL
+            elif gap > ZERO:
+                cause = Cause.RUN_TOTAL_UNMATCHED
+            else:
+                cause = Cause.UNEXPLAINED
+            found.append(
+                Difference("run", CHECK_RUN, run.tax_year, run.run_id, "", measure,
+                           stored[measure], summed, cause)
+            )
+    return found

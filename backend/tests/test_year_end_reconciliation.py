@@ -17,6 +17,7 @@ from app.core.year_end_reconciliation import (
     Measure,
     PayRunTotals,
     ReconciliationError,
+    run_differences,
     validate_inputs,
 )
 
@@ -96,3 +97,54 @@ def test_duplicates_and_stray_lines_are_refused() -> None:
         validate_inputs(runs(), [*lines(), lines()[0]])
     with pytest.raises(ReconciliationError, match="not given: R-9"):
         validate_inputs(runs(), [*lines(), line("R-9", "E1", "1", "1", "1")])
+
+
+def found() -> dict[tuple[str, str], tuple[Decimal, Cause]]:
+    diffs = run_differences(runs(), lines())
+    return {(d.run_id, d.measure.value): (d.difference, d.cause) for d in diffs}
+
+
+def test_only_the_runs_that_do_not_add_up_are_listed() -> None:
+    assert set(found()) == {("R-2026-05", "tax"), ("R-2026-05", "employer_ni")}
+
+
+def test_lines_that_exceed_the_total_by_exactly_one_line_name_that_cause() -> None:
+    assert found()[("R-2026-05", "tax")] == (D("-110.00"), Cause.LINE_NOT_IN_RUN_TOTAL)
+
+
+def test_a_penny_out_per_line_is_rounding() -> None:
+    assert found()[("R-2026-05", "employer_ni")] == (D("0.01"), Cause.ROUNDING)
+
+
+def test_two_pence_out_across_two_lines_is_still_rounding_but_three_is_not() -> None:
+    two = run("R", date(2026, 5, 29), "100.02", "0", "0")
+    three = run("R", date(2026, 5, 29), "100.03", "0", "0")
+    pair = [line("R", "E1", "50", "0", "0"), line("R", "E2", "50", "0", "0")]
+    assert run_differences([two], pair)[0].cause == Cause.ROUNDING
+    assert run_differences([three], pair)[0].cause == Cause.RUN_TOTAL_UNMATCHED
+
+
+def test_a_run_with_no_lines_is_named_even_for_a_penny() -> None:
+    (diff,) = run_differences([run("R", date(2026, 5, 29), "0.01", "0", "0")], [])
+    assert diff.cause == Cause.NO_LINES_FOR_RUN and diff.difference == D("0.01")
+
+
+def test_a_total_above_the_lines_with_nothing_to_match_is_called_that() -> None:
+    (diff,) = run_differences(
+        [run("R", date(2026, 5, 29), "500", "0", "0")], [line("R", "E1", "100", "0", "0")]
+    )
+    assert diff.cause == Cause.RUN_TOTAL_UNMATCHED and diff.difference == D("400.00")
+
+
+def test_lines_above_the_total_with_no_single_matching_line_are_unexplained() -> None:
+    (diff,) = run_differences(
+        [run("R", date(2026, 5, 29), "100", "0", "0")],
+        [line("R", "E1", "70", "0", "0"), line("R", "E2", "70", "0", "0")],
+    )
+    assert diff.cause == Cause.UNEXPLAINED and diff.difference == D("-40.00")
+
+
+def test_runs_are_checked_in_pay_date_order_and_carry_their_tax_year() -> None:
+    diffs = run_differences(list(reversed(runs())), lines())
+    assert [d.tax_year for d in diffs] == ["2026/27", "2026/27"]
+    assert all(d.level == "run" and d.check == "YE-RUN-01" for d in diffs)
