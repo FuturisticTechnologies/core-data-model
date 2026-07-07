@@ -86,3 +86,50 @@ shows them; otherwise it is **unexplained**, and a person looks.
 
 A line in another tax year is the usual signature of a pay date that sits on the wrong
 side of 5 April, or a late payment booked into the next year.
+
+## 6. Worked example
+
+Three runs and three employees. Run `R-2026-03` is paid on 31 March (2025/26), the other
+two on 30 April and 29 May (2026/27).
+
+| Where | What the example shows | Cause |
+|---|---|---|
+| `R-2026-05`, tax | Lines add up to £330.00 against a stored £220.00, so the lines are £110.00 over. £110.00 is exactly E2's line | An employee line is not in the run total |
+| `R-2026-05`, employer NI | Stored £165.01 against lines of £165.00 | Rounding |
+| E2, 2026/27 tax | Year-end £220.00, lines £210.00 | Unexplained: to be looked at |
+| E3, 2026/27 | Year-end shows £50.00 tax, £20.00 NI and £25.00 employer NI; E3 has no lines that year, but has exactly these in the March run | An employee line is in another tax year |
+
+2025/26 reconciles with no differences. For 2026/27 tax the lines add up to £640.00, the
+pay runs to £530.00 (difference -£110.00) and the year-end figures to £700.00
+(difference +£60.00, which is E2's £10.00 and E3's £50.00).
+
+## 7. Export
+
+Two files in the shared finance CSV format (UTF-8 with a byte-order mark, every field
+quoted, LF line endings, money to two places).
+
+**Differences**: `tax_year`, `level`, `check`, `pay_run_id`, `employee_id`, `measure`,
+`control_value`, `employee_lines`, `difference` and `cause`. Pay run rows come first,
+then employees.
+
+**Totals**: `tax_year`, `measure`, `employee_lines`, `pay_runs`, `pay_run_difference`,
+`year_end` and `year_end_difference`.
+
+## 8. Known gaps
+
+1. **The year-end figures are supplied.** The report does not build the year-end (P60)
+   figures; it compares them. They need to come from the year-end process.
+2. **Employee NI is not split by category.** A mismatch caused by a category change is
+   unexplained until the lines carry the category.
+3. **Cause rules are heuristics.** A difference of exactly one line's amount is called a
+   missing line; a coincidence of equal amounts could be misread. The amounts are shown
+   so a person can confirm.
+4. **Tax is not split by region or code.** Scottish and Welsh tax are included in `tax`.
+5. **Corrections to closed years** (a supplementary run after year end) are shown as
+   differences in the year they relate to by pay date, not the year they were made.
+
+## 9. Acceptance
+
+- Employee-level tax and NI are summed for each tax year.
+- The totals are reconciled to the pay run totals for the same period.
+- Any difference is listed by employee and by pay run, with the cause.
