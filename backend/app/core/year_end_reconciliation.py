@@ -259,3 +259,69 @@ def employee_differences(
                            control[measure], total, cause)
             )
     return found
+
+
+@dataclass(frozen=True)
+class MeasureTotals:
+    """A tax year's totals for one measure, from each of the three sources."""
+
+    measure: Measure
+    employee_lines: Decimal
+    pay_runs: Decimal
+    year_end: Decimal | None
+
+    @property
+    def run_difference(self) -> Decimal:
+        return self.pay_runs - self.employee_lines
+
+    @property
+    def year_end_difference(self) -> Decimal | None:
+        return None if self.year_end is None else self.year_end - self.employee_lines
+
+
+@dataclass(frozen=True)
+class YearEndReport:
+    tax_year: str
+    totals: tuple[MeasureTotals, ...]
+    differences: tuple[Difference, ...]
+
+    @property
+    def is_reconciled(self) -> bool:
+        return not self.differences
+
+
+def reconcile_year_end(
+    runs: Iterable[PayRunTotals],
+    lines: Iterable[EmployeeRunLine],
+    year_end: Iterable[EmployeeYearEnd] | None = None,
+) -> list[YearEndReport]:
+    """One report per tax year, oldest first: totals from each source and every difference.
+
+    Without year-end figures only the pay run totals are reconciled, and the year-end
+    totals are empty rather than zero. With them the employee-level check is made too.
+    """
+    runs, lines = list(runs), list(lines)
+    validate_inputs(runs, lines)
+    recorded = None if year_end is None else list(year_end)
+    year_of = {r.run_id: r.tax_year for r in runs}
+    years = sorted({r.tax_year for r in runs} | {y.tax_year for y in recorded or []})
+    differences = run_differences(runs, lines)
+    if recorded is not None:
+        differences += employee_differences(runs, lines, recorded)
+    reports = []
+    for year in years:
+        totals = []
+        for measure in MEASURES:
+            name = measure.value
+            totals.append(
+                MeasureTotals(
+                    measure,
+                    sum((getattr(x, name) for x in lines if year_of[x.run_id] == year), ZERO),
+                    sum((getattr(r, name) for r in runs if r.tax_year == year), ZERO),
+                    None if recorded is None
+                    else sum((getattr(y, name) for y in recorded if y.tax_year == year), ZERO),
+                )
+            )
+        mine = tuple(d for d in differences if d.tax_year == year)
+        reports.append(YearEndReport(year, tuple(totals), mine))
+    return reports

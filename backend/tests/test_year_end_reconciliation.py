@@ -18,6 +18,7 @@ from app.core.year_end_reconciliation import (
     PayRunTotals,
     ReconciliationError,
     employee_differences,
+    reconcile_year_end,
     run_differences,
     validate_inputs,
 )
@@ -197,3 +198,53 @@ def test_the_year_end_cannot_list_an_employee_twice_for_a_year() -> None:
 
 def test_employee_differences_carry_their_check_code() -> None:
     assert {d.check for d in employee_differences(runs(), lines(), recorded())} == {"YE-EMP-01"}
+
+
+def reports():
+    return reconcile_year_end(runs(), lines(), recorded())
+
+
+def test_there_is_a_report_for_each_tax_year_oldest_first() -> None:
+    assert [r.tax_year for r in reports()] == ["2025/26", "2026/27"]
+
+
+def test_a_tax_year_where_everything_agrees_is_reconciled() -> None:
+    first, second = reports()
+    assert first.is_reconciled and not second.is_reconciled
+    assert len(first.differences) == 0 and len(second.differences) == 6
+
+
+def test_totals_come_from_the_lines_the_runs_and_the_year_end() -> None:
+    totals = {t.measure: t for t in reports()[1].totals}
+    tax = totals[Measure.TAX]
+    assert (tax.employee_lines, tax.pay_runs) == (D("640.00"), D("530.00"))
+    assert tax.year_end == D("700.00")
+    assert (tax.run_difference, tax.year_end_difference) == (D("-110.00"), D("60.00"))
+    assert totals[Measure.EMPLOYER_NI].run_difference == D("0.01")
+    assert totals[Measure.EMPLOYEE_NI].run_difference == D("0.00")
+
+
+def test_run_level_differences_add_up_to_the_tax_year_difference() -> None:
+    report = reports()[1]
+    for total in report.totals:
+        run_level = sum(
+            (
+                d.difference
+                for d in report.differences
+                if d.level == "run" and d.measure == total.measure
+            ),
+            D("0"),
+        )
+        assert run_level == total.run_difference
+
+
+def test_without_year_end_figures_only_the_pay_runs_are_reconciled() -> None:
+    report = reconcile_year_end(runs(), lines())[1]
+    assert all(t.year_end is None and t.year_end_difference is None for t in report.totals)
+    assert {d.level for d in report.differences} == {"run"}
+
+
+def test_a_year_with_only_year_end_figures_still_gets_a_report() -> None:
+    only = reconcile_year_end([], [], [year_end("2024/25", "E1", "10", "0", "0")])
+    assert [r.tax_year for r in only] == ["2024/25"]
+    assert [d.cause for d in only[0].differences] == [Cause.NO_LINES_FOR_EMPLOYEE]

@@ -58,3 +58,31 @@ differences add up to the tax year's pay run difference (a test checks that).
 Without year-end figures only the pay run level is checked, and the year-end totals are
 left empty, not zero. An employee with lines but no year-end record is compared with
 zero, so they are not missed.
+
+## 5. Causes
+
+Each difference gets the first cause that fits. Causes are only given where the data
+shows them; otherwise it is **unexplained**, and a person looks.
+
+### Pay run level
+
+| Order | Cause | Rule |
+|---|---|---|
+| 1 | No employee lines for the run | The run has a stored total and no lines at all |
+| 2 | Rounding | The difference is no more than a penny for each line |
+| 3 | An employee line is not in the run total | The lines exceed the total by exactly one line's amount |
+| 4 | The run total has no matching employee line | The total exceeds the lines, and nothing explains it |
+| 5 | Unexplained | Anything else |
+
+### Employee level
+
+| Order | Cause | Rule |
+|---|---|---|
+| 1 | An employee line is in another tax year | No lines in this year, and a line in another year equals the difference |
+| 2 | No lines for the employee in the tax year | No lines in this year, and no match elsewhere |
+| 3 | Rounding | No more than a penny for each line |
+| 4 | An employee line is in another tax year | The employee has lines, and a line in another year equals the difference |
+| 5 | Unexplained | Anything else |
+
+A line in another tax year is the usual signature of a pay date that sits on the wrong
+side of 5 April, or a late payment booked into the next year.
