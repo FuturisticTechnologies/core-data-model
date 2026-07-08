@@ -1,8 +1,9 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
+import { IDEMPOTENCY_KEY } from '../http/idempotency-key';
 
 export interface HealthStatus {
   status: string;
@@ -144,6 +145,11 @@ export class ApiService {
   private readonly http = inject(HttpClient);
   private readonly base = environment.apiBaseUrl;
 
+  private keyContext(idempotencyKey?: string): HttpContext {
+    const context = new HttpContext();
+    return idempotencyKey ? context.set(IDEMPOTENCY_KEY, idempotencyKey) : context;
+  }
+
   health(): Observable<HealthStatus> {
     return this.http.get<HealthStatus>(`${this.base}/health`);
   }
@@ -160,16 +166,20 @@ export class ApiService {
     return this.http.get<Employee>(`${this.base}/employees/${id}`);
   }
 
-  createEmployee(payload: EmployeeCreate): Observable<Employee> {
-    return this.http.post<Employee>(`${this.base}/employees`, payload);
+  createEmployee(payload: EmployeeCreate, idempotencyKey?: string): Observable<Employee> {
+    return this.http.post<Employee>(`${this.base}/employees`, payload, {
+      context: this.keyContext(idempotencyKey),
+    });
   }
 
   listTenants(): Observable<Tenant[]> {
     return this.http.get<Tenant[]>(`${this.base}/tenants`);
   }
 
-  createTenant(payload: TenantCreate): Observable<Tenant> {
-    return this.http.post<Tenant>(`${this.base}/tenants`, payload);
+  createTenant(payload: TenantCreate, idempotencyKey?: string): Observable<Tenant> {
+    return this.http.post<Tenant>(`${this.base}/tenants`, payload, {
+      context: this.keyContext(idempotencyKey),
+    });
   }
 
   listEmploymentContracts(): Observable<EmploymentContract[]> {
@@ -180,8 +190,13 @@ export class ApiService {
     return this.http.get<EmploymentContract>(`${this.base}/employment-contracts/${id}`);
   }
 
-  createEmploymentContract(payload: EmploymentContractCreate): Observable<EmploymentContract> {
-    return this.http.post<EmploymentContract>(`${this.base}/employment-contracts`, payload);
+  createEmploymentContract(
+    payload: EmploymentContractCreate,
+    idempotencyKey?: string,
+  ): Observable<EmploymentContract> {
+    return this.http.post<EmploymentContract>(`${this.base}/employment-contracts`, payload, {
+      context: this.keyContext(idempotencyKey),
+    });
   }
 
   framework(): Observable<PayrollFramework> {
