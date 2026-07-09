@@ -1,8 +1,10 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
+import { newIdempotencyKey } from '../../core/http/idempotency-key';
 import { ApiService, CatalogItem } from '../../core/services/api.service';
 import {
   niNumberValidator,
@@ -231,6 +233,15 @@ export class EmployeeFormComponent implements OnInit {
     job_title: ['', Validators.maxLength(150)],
   });
 
+  // Reused for double-clicks and retries of the same submission; a changed form is a new submission.
+  private submissionKey = newIdempotencyKey();
+
+  constructor() {
+    this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.submissionKey = newIdempotencyKey();
+    });
+  }
+
   ngOnInit(): void {
     this.api.framework().subscribe({
       next: (framework) => this.niCategories.set(framework.ni_categories),
@@ -275,12 +286,15 @@ export class EmployeeFormComponent implements OnInit {
     this.error.set(null);
     const v = this.form.getRawValue();
     this.api
-      .createEmployee({
-        ...v,
-        national_insurance_number: normaliseNiNumber(v.national_insurance_number),
-        tax_code: normaliseTaxCode(v.tax_code),
-        job_title: v.job_title.trim() || null,
-      })
+      .createEmployee(
+        {
+          ...v,
+          national_insurance_number: normaliseNiNumber(v.national_insurance_number),
+          tax_code: normaliseTaxCode(v.tax_code),
+          job_title: v.job_title.trim() || null,
+        },
+        this.submissionKey,
+      )
       .subscribe({
         next: () => {
           this.saving.set(false);
