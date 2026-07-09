@@ -63,6 +63,17 @@ describe('writeRequestInterceptor', () => {
     b.flush({});
   });
 
+  it('does not overwrite headers supplied by the caller', () => {
+    document.cookie = 'csrf_token=abc123; path=/';
+    client
+      .post('/api/v1/employees', {}, { headers: { 'Idempotency-Key': 'mine', 'X-CSRF-Token': 'own' } })
+      .subscribe();
+    const req = http.expectOne('/api/v1/employees');
+    expect(req.request.headers.get('Idempotency-Key')).toBe('mine');
+    expect(req.request.headers.get('X-CSRF-Token')).toBe('own');
+    req.flush({});
+  });
+
   it('sends the CSRF header when the token cookie is present', () => {
     document.cookie = 'csrf_token=abc123; path=/';
     client.post('/api/v1/tenants', {}).subscribe();

@@ -30,11 +30,11 @@ export const writeRequestInterceptor: HttpInterceptorFn = (req, next) => {
   }
 
   const headers: Record<string, string> = {};
-  if (req.method === 'POST') {
+  if (req.method === 'POST' && !req.headers.has('Idempotency-Key')) {
     headers['Idempotency-Key'] = keyFor(req.context);
   }
   const csrf = readCsrfToken();
-  if (csrf) {
+  if (csrf && !req.headers.has('X-CSRF-Token')) {
     headers['X-CSRF-Token'] = csrf;
   }
   return next(req.clone({ setHeaders: headers }));
