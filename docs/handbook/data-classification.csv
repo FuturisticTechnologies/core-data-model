@@ -1,0 +1,23 @@
+table,column,classification,handling,retention,open_question
+employees,national_insurance_number,Personal - high-risk,Masked in logs by app.core.redaction; never in a URL,Payroll record: 6 years after end of tax year (docs/04) or 7 years (evidence bundle),yes
+employees,email,Personal,Masked in logs; domain retained,Payroll record,yes
+employees,first_name,Personal,Masked in logs; tenant-scoped with RLS,Payroll record,no
+employees,last_name,Personal,Masked in logs; tenant-scoped with RLS,Payroll record,no
+employees,job_title,Personal,Tenant-scoped with RLS,Payroll record,no
+employees,employment_start_date,Personal,Tenant-scoped with RLS,Payroll record,no
+employees,employee_number,Personal (identifier),Unique per tenant; tenant-scoped with RLS,Payroll record,no
+employees,tax_code,Personal (tax),Tenant-scoped with RLS; history arrives in M4,Payroll record,no
+employment_contracts,annual_salary,Personal - confidential,Decimal only; tenant-scoped with RLS,Payroll record,no
+employment_contracts,weekly_hours,Personal - confidential,Decimal only; tenant-scoped with RLS,Payroll record,no
+users,email,Personal,Masked in logs; domain retained; global identity,User login: not yet defined,yes
+users,full_name,Personal,Masked in logs,User login: not yet defined,yes
+users,hashed_password,Credential,Hash only; never logged or returned,Until the account is deleted,no
+users,role,Access control,Changes are audited,Account lifetime,no
+users,is_superuser,Access control,Bypasses tenant RLS; changes are audited,Account lifetime,no
+user_tenant_roles,is_active,Access control,Deactivate rather than delete,Kept with the audit trail,no
+audit_logs,actor_user_id,Personal (identifier),No FK to users; NULL for system actions,7 years (audit records),no
+audit_logs,actor_ip,Personal (IP address),Stored as written; not redacted,7 years in the audit log; auth logs 12 months hot / 36 months cold (docs/04),yes
+audit_logs,payload,Mixed,Redacted before write; immutable,7 years (audit records),no
+idempotency_keys,response_body,Mixed - may hold personal data,Stored as the replay body; sweep not yet implemented,Until expires_at,yes
+tenants,paye_reference,Business confidential,Tenant-scoped with RLS (keyed by id),Life of the tenant,no
+tenants,accounts_office_reference,Business confidential,Tenant-scoped with RLS (keyed by id),Life of the tenant,no
