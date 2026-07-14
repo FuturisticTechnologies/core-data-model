@@ -112,42 +112,6 @@ import { ApiService, Employee } from '../../core/services/api.service';
         border: 1px dashed var(--pf-color-border);
         border-radius: var(--pf-radius);
       }
-
-      .pf-table-wrap {
-        margin-top: 24px;
-        overflow-x: auto;
-        background: var(--pf-color-surface);
-        box-shadow: var(--pf-shadow);
-        border-radius: var(--pf-radius);
-      }
-
-      .pf-table {
-        min-width: 920px;
-        width: 100%;
-        border-collapse: collapse;
-
-        th,
-        td {
-          padding: 12px 14px;
-          text-align: left;
-          border-bottom: 1px solid var(--pf-color-border);
-          font-size: 14px;
-          white-space: nowrap;
-        }
-
-        th {
-          background: #f1f5f9;
-          font-weight: 600;
-          font-size: 12px;
-          text-transform: uppercase;
-          letter-spacing: 0.04em;
-          color: var(--pf-color-ink-muted);
-        }
-
-        tbody tr:last-child td {
-          border-bottom: none;
-        }
-      }
     `,
   ],
 })
