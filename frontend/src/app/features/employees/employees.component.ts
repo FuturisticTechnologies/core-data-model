@@ -44,6 +44,27 @@ import {
           <p class="pf-muted">Use <strong>New employee</strong> to add the first one.</p>
         </div>
       } @else {
+        <div class="pf-toolbar">
+          <input
+            type="search"
+            class="pf-toolbar__search"
+            placeholder="Search name, email, employee no. or NI number"
+            aria-label="Search employees"
+            [value]="query()"
+            (input)="query.set($any($event.target).value)"
+          />
+          <select
+            aria-label="Filter by status"
+            [value]="status()"
+            (change)="status.set($any($event.target).value)"
+          >
+            <option value="">All statuses</option>
+            @for (s of statuses(); track s) {
+              <option [value]="s">{{ s }}</option>
+            }
+          </select>
+        </div>
+
         <div class="pf-table-wrap">
           <table class="pf-table">
             <thead>
@@ -59,7 +80,7 @@ import {
               </tr>
             </thead>
             <tbody>
-              @for (e of employees(); track e.id) {
+              @for (e of visible(); track e.id) {
                 <tr>
                   <td>{{ e.first_name }} {{ e.last_name }}</td>
                   <td>{{ e.email }}</td>
