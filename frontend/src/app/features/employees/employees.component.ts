@@ -1,8 +1,21 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { ApiService, Employee } from '../../core/services/api.service';
+import {
+  SortDirection,
+  SortKey,
+  filterEmployees,
+  sortEmployees,
+} from './employee-list.utils';
 
 @Component({
   selector: 'pf-employees',
@@ -121,6 +134,23 @@ export class EmployeesComponent implements OnInit {
   readonly employees = signal<Employee[]>([]);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
+
+  readonly query = signal('');
+  readonly status = signal('');
+  readonly sortKey = signal<SortKey | null>(null);
+  readonly sortDirection = signal<SortDirection>('asc');
+
+  readonly statuses = computed(() =>
+    [...new Set(this.employees().map((e) => e.employment_status))].sort(),
+  );
+
+  readonly visible = computed(() =>
+    sortEmployees(
+      filterEmployees(this.employees(), this.query(), this.status()),
+      this.sortKey(),
+      this.sortDirection(),
+    ),
+  );
 
   ngOnInit(): void {
     this.api.listEmployees().subscribe({
