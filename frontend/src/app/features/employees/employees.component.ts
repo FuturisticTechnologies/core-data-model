@@ -69,14 +69,14 @@ import {
           <table class="pf-table">
             <thead>
               <tr>
-                <th>Employee</th>
-                <th>Email</th>
-                <th>Employee no.</th>
-                <th>NI</th>
-                <th>Tax</th>
-                <th>Status</th>
-                <th>Start date</th>
-                <th>Role</th>
+                @for (col of columns; track col.key) {
+                  <th [attr.aria-sort]="ariaSort(col.key)">
+                    <button type="button" class="pf-sort" (click)="sortBy(col.key)">
+                      {{ col.label }}
+                      <span class="pf-sort__icon" aria-hidden="true">{{ sortIcon(col.key) }}</span>
+                    </button>
+                  </th>
+                }
               </tr>
             </thead>
             <tbody>
@@ -161,6 +161,17 @@ export class EmployeesComponent implements OnInit {
   readonly sortKey = signal<SortKey | null>(null);
   readonly sortDirection = signal<SortDirection>('asc');
 
+  readonly columns: { key: SortKey; label: string }[] = [
+    { key: 'name', label: 'Employee' },
+    { key: 'email', label: 'Email' },
+    { key: 'employee_number', label: 'Employee no.' },
+    { key: 'national_insurance_number', label: 'NI' },
+    { key: 'tax_code', label: 'Tax' },
+    { key: 'employment_status', label: 'Status' },
+    { key: 'employment_start_date', label: 'Start date' },
+    { key: 'job_title', label: 'Role' },
+  ];
+
   readonly statuses = computed(() =>
     [...new Set(this.employees().map((e) => e.employment_status))].sort(),
   );
@@ -172,6 +183,29 @@ export class EmployeesComponent implements OnInit {
       this.sortDirection(),
     ),
   );
+
+  sortBy(key: SortKey): void {
+    if (this.sortKey() === key) {
+      this.sortDirection.update((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      this.sortKey.set(key);
+      this.sortDirection.set('asc');
+    }
+  }
+
+  ariaSort(key: SortKey): 'ascending' | 'descending' | 'none' {
+    if (this.sortKey() !== key) {
+      return 'none';
+    }
+    return this.sortDirection() === 'asc' ? 'ascending' : 'descending';
+  }
+
+  sortIcon(key: SortKey): string {
+    if (this.sortKey() !== key) {
+      return '';
+    }
+    return this.sortDirection() === 'asc' ? '▲' : '▼';
+  }
 
   ngOnInit(): void {
     this.api.listEmployees().subscribe({
