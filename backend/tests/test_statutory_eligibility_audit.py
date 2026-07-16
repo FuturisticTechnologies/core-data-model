@@ -90,3 +90,47 @@ def test_the_last_lel_is_carried_forward_past_the_end_of_its_period() -> None:
     assert lel_carried_forward(real_rows(), date(2026, 5, 12)) == D("125")
     assert lel_carried_forward(real_rows(), date(2025, 1, 1)) is None
     assert lel_carried_forward([*real_rows(), *lel_2026()], date(2026, 5, 12)) == D("129")
+
+
+def test_only_the_rows_from_before_the_load_are_kept() -> None:
+    earlier = rows_before_load([*real_rows(), *lel_2026()], "2026/27")
+    assert {r.tax_year for r in earlier} == {"2025/26"}
+
+
+def test_smp_and_spp_are_eligible_at_or_above_the_lel_and_not_below_it() -> None:
+    rows = real_rows()
+    at = evaluate_after_load(pay("P", "E", "SMP", date(2026, 3, 10), "125"), rows)
+    below = evaluate_after_load(pay("P", "E", "SPP", date(2026, 3, 10), "124.99"), rows)
+    assert (at.result, at.reason, at.lel) == (Result.ELIGIBLE, Reason.AT_OR_ABOVE_LEL, D("125"))
+    assert (below.result, below.reason) == (Result.NOT_ELIGIBLE, Reason.BELOW_LEL)
+
+
+def test_ssp_has_the_same_earnings_test_up_to_5_april_2026() -> None:
+    low = evaluate_after_load(pay("P", "E", "SSP", date(2026, 4, 5), "110"), real_rows())
+    high = evaluate_after_load(pay("P", "E", "SSP", date(2026, 4, 5), "130"), real_rows())
+    assert (low.result, high.result) == (Result.NOT_ELIGIBLE, Result.ELIGIBLE)
+
+
+def test_ssp_has_no_earnings_test_from_6_april_2026() -> None:
+    result = evaluate_after_load(pay("P", "E", "SSP", date(2026, 4, 6), "10"), real_rows())
+    assert (result.result, result.reason) == (Result.ELIGIBLE, Reason.NO_EARNINGS_TEST)
+    assert result.lel is None
+
+
+def test_smp_in_a_period_with_no_lel_is_not_testable_rather_than_guessed() -> None:
+    result = evaluate_after_load(pay("P", "E", "SMP", date(2026, 6, 1), "10000"), real_rows())
+    assert (result.result, result.reason) == (Result.NOT_TESTABLE, Reason.NO_LEL_IN_FORCE)
+    assert result.lel is None
+
+
+def test_before_the_load_the_last_lel_was_used_and_ssp_had_its_test() -> None:
+    earlier = rows_before_load(real_rows(), "2026/27")
+    smp = evaluate_before_load(pay("P", "E", "SMP", date(2026, 6, 1), "200"), earlier)
+    ssp = evaluate_before_load(pay("P", "E", "SSP", date(2026, 6, 1), "110"), earlier)
+    assert (smp.result, smp.lel) == (Result.ELIGIBLE, D("125"))
+    assert (ssp.result, ssp.lel) == (Result.NOT_ELIGIBLE, D("125"))
+
+
+def test_before_any_lel_exists_the_result_is_not_testable() -> None:
+    early = evaluate_before_load(pay("P", "E", "SMP", date(2024, 1, 1), "200"), real_rows())
+    assert early.result == Result.NOT_TESTABLE

@@ -144,7 +144,7 @@ def evaluate_after_load(
     the date; if no row covers it the payment is ``not_testable``, because comparing
     earnings with a figure that is not in the data would be a guess.
     """
-    if payment.scheme == "SSP" and payment.test_date >= SSP_EARNINGS_TEST_LAST_DAY:
+    if payment.scheme == "SSP" and payment.test_date > SSP_EARNINGS_TEST_LAST_DAY:
         return Evaluation(Result.ELIGIBLE, Reason.NO_EARNINGS_TEST, None)
     return _test(payment, lel_in_force(rows, payment.test_date), Reason.NO_LEL_IN_FORCE)
 

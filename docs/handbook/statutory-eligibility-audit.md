@@ -35,3 +35,37 @@ is described in the government's
 It is why the reference data records SSP waiting days as 0 for 2026/27. Other SSP
 conditions (such as notification and the maximum 28 weeks) are not part of this earnings
 test.
+
+## 3. Results
+
+| Result | Meaning |
+|---|---|
+| `eligible` | The earnings test is met, or no longer applies |
+| `not_eligible` | AWE is below the LEL |
+| `not_testable` | **No LEL row is in force** for the test date, so the test cannot be run |
+
+`not_testable` is deliberate. If the LEL for a period is not in the data, comparing
+earnings with the last known figure would be a guess that could pay or withhold
+statutory pay wrongly. The audit says it cannot test instead. If two rows cover the
+same day the audit stops, because the data is broken.
+
+## 4. Before and after the 2026/27 load
+
+Each payment is tested twice:
+
+| Test | Reference data used | Rules |
+|---|---|---|
+| **Before the load** | Only the rows that were already loaded (before 2026/27). The most recent LEL is carried forward, because that is all a system without the new year's rows can do | SSP has the earnings test throughout |
+| **After the load** | All rows, with the LEL in force for the test date and no carrying forward | SSP has no earnings test from 6 April 2026 |
+
+An employee **changed** if the two results differ. A payment whose result is the same
+has no reason recorded.
+
+## 5. Reasons for a change
+
+| Reason | Meaning |
+|---|---|
+| `ssp_earnings_test_removed` | An SSP payment from 6 April 2026 is now eligible without an earnings test |
+| `lel_not_loaded_for_the_period` | After the load there is no LEL for the period, so the result is now `not_testable` |
+| `lel_changed` | A different LEL applies after the load and moves AWE across it (the old and new limits are in the export) |
+| `other` | A change none of the above explains, for a person to look at |
