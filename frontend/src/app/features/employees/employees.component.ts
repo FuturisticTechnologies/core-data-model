@@ -145,6 +145,59 @@ import {
         color: var(--pf-color-danger);
       }
 
+      .pf-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        margin-top: 24px;
+      }
+
+      .pf-toolbar__search {
+        flex: 1 1 280px;
+        max-width: 420px;
+      }
+
+      .pf-toolbar input,
+      .pf-toolbar select {
+        border: 1px solid var(--pf-color-border);
+        border-radius: var(--pf-radius);
+        padding: 9px 12px;
+        font: inherit;
+        background: #fff;
+        color: var(--pf-color-ink);
+      }
+
+      .pf-toolbar__count {
+        margin-left: auto;
+        font-size: 13px;
+      }
+
+      .pf-sort {
+        all: unset;
+        cursor: pointer;
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+
+        &:focus-visible {
+          outline: 2px solid var(--pf-color-primary);
+          outline-offset: 2px;
+        }
+      }
+
+      .pf-sort__icon {
+        font-size: 9px;
+        min-width: 10px;
+      }
+
+      .pf-no-match {
+        padding: 24px;
+        text-align: center;
+        color: var(--pf-color-ink-muted);
+        margin: 0;
+      }
+
       .pf-empty {
         margin-top: 24px;
         padding: 24px;
