@@ -53,6 +53,8 @@ changes.
 | [Year-end tax and NI reconciliation](./year-end-reconciliation.md) | Data Analyst | M10 |
 | [Year-end reconciliation differences example (CSV)](./year-end-reconciliation-differences-example.csv) | Data Analyst | M10 |
 | [Year-end reconciliation totals example (CSV)](./year-end-reconciliation-totals-example.csv) | Data Analyst | M10 |
+| [SSP and SMP eligibility audit by employee](./statutory-eligibility-audit.md) | Data Analyst | M8 |
+| [Statutory eligibility audit example (CSV)](./statutory-eligibility-audit-example.csv) | Data Analyst | M8 |
 
 Add a row when you add a document. If a handbook page and a numbered
 deliverable disagree, the deliverable is the contract and the handbook is

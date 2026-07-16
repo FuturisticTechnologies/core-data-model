@@ -99,3 +99,39 @@ The worked example has seven payments:
 Three employees changed. The two SMP and SPP changes will go away, or turn into real
 eligibility results, when the 2026/27 LEL is seeded. A test fails when that happens, to
 prompt this page and the example to be updated.
+
+## 7. Export
+
+`audit_csv` writes the shared finance CSV (UTF-8 with a byte-order mark, every field
+quoted, LF line endings, money to two places). One row per payment, ordered by employee.
+
+| Column | Meaning |
+|---|---|
+| `employee_id`, `payment_id`, `scheme`, `test_date` | The payment |
+| `average_weekly_earnings` | The earnings tested |
+| `lel_before`, `result_before` | The LEL used and the result before the load. LEL empty when none applied |
+| `lel_after`, `result_after` | The same after the load |
+| `changed` | `yes` or `no` |
+| `reason` | The reason for a change; empty when unchanged |
+
+`changes_only` gives just the employees whose result changed.
+
+## 8. Known gaps
+
+1. **The 2026/27 LEL is missing.** Until it is seeded, SMP and SPP in 2026/27 cannot be
+   tested. This is the largest gap, and it is in the reference data, not the audit.
+2. **Test date is supplied.** For SMP and SPP the qualifying date comes from the
+   expected week of childbirth or the matching date; this audit takes the date it is given.
+3. **Only the earnings test.** Length of service, notice, and the other eligibility
+   conditions are separate tests.
+4. **Transitional SSP rules** (an absence that began before 6 April 2026 and continued
+   after it) are not modelled. The test date decides the rule.
+5. **The "before" result is reconstructed.** It is what the rules and last known LEL
+   would have given, not a record of what the system actually decided at the time.
+
+## 9. Acceptance
+
+- Each employee with a statutory payment has the eligibility test checked against the rates
+  in force for that period.
+- Employees whose eligibility result changed after the 2026/27 data load are listed.
+- The reason for each change is recorded.
