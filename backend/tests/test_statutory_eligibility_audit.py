@@ -13,12 +13,15 @@ from pathlib import Path
 import pytest
 from app.core.reference_change_log import ReferenceRow, load_rows
 from app.core.statutory_eligibility_audit import (
+    AUDIT_COLUMNS,
     SCHEMES,
     AuditError,
     Reason,
     Result,
     StatutoryPayment,
+    audit_csv,
     audit_eligibility,
+    audit_rows,
     evaluate_after_load,
     evaluate_before_load,
     lel_carried_forward,
@@ -197,3 +200,39 @@ def test_counts_by_result_before_and_after() -> None:
 def test_a_payment_listed_twice_is_refused() -> None:
     with pytest.raises(AuditError, match="more than once"):
         audit_eligibility([*payments(), payments()[0]], real_rows())
+
+
+def test_rows_are_ordered_by_employee_and_say_whether_the_result_changed() -> None:
+    rows = audit_rows(real_audit())
+    assert [r["employee_id"] for r in rows] == ["E1", "E2", "E3", "E4", "E5", "E6", "E7"]
+    assert tuple(rows[0]) == AUDIT_COLUMNS
+    e2 = rows[1]
+    outcome = (e2["result_before"], e2["result_after"], e2["changed"])
+    assert outcome == ("not_eligible", "eligible", "yes")
+    assert e2["reason"] == "ssp_earnings_test_removed" and e2["lel_after"] == ""
+    assert rows[0]["changed"] == "no" and rows[0]["reason"] == ""
+
+
+def test_the_changes_only_export_has_just_the_changes() -> None:
+    rows = audit_rows(real_audit(), changes_only=True)
+    assert [r["employee_id"] for r in rows] == ["E2", "E5", "E6"]
+
+
+def test_the_file_is_utf8_with_a_bom_and_every_field_quoted() -> None:
+    data = audit_csv(real_audit())
+    assert data.startswith(b"\xef\xbb\xbf")
+    assert data.decode("utf-8-sig").splitlines()[0] == ",".join(f'"{c}"' for c in AUDIT_COLUMNS)
+
+
+def example_bytes() -> bytes:
+    return audit_csv(real_audit())
+
+
+def test_worked_example_is_what_the_audit_produces() -> None:
+    assert (HANDBOOK / "statutory-eligibility-audit-example.csv").read_bytes() == example_bytes()
+
+
+def test_the_2026_27_lel_is_not_in_the_reference_data_so_smp_and_spp_are_not_testable() -> None:
+    assert lel_in_force(real_rows(), date(2026, 6, 1)) is None, (
+        "the 2026/27 LEL has been seeded: update the audit page and example"
+    )

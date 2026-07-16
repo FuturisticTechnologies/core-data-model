@@ -1,0 +1,8 @@
+﻿"employee_id","payment_id","scheme","test_date","average_weekly_earnings","lel_before","result_before","lel_after","result_after","changed","reason"
+"E1","P1","SSP","2026-03-10","120.00","125.00","not_eligible","125.00","not_eligible","no",""
+"E2","P2","SSP","2026-05-12","110.00","125.00","not_eligible","","eligible","yes","ssp_earnings_test_removed"
+"E3","P3","SSP","2026-05-12","300.00","125.00","eligible","","eligible","no",""
+"E4","P4","SMP","2026-02-02","200.00","125.00","eligible","125.00","eligible","no",""
+"E5","P5","SMP","2026-06-01","200.00","125.00","eligible","","not_testable","yes","lel_not_loaded_for_the_period"
+"E6","P6","SPP","2026-07-01","100.00","125.00","not_eligible","","not_testable","yes","lel_not_loaded_for_the_period"
+"E7","P7","SMP","2026-03-30","120.00","125.00","not_eligible","125.00","not_eligible","no",""

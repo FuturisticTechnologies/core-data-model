@@ -221,3 +221,63 @@ def audit_eligibility(
         reason = _change_reason(before, after) if before.result != after.result else None
         audited.append(Audited(payment, before, after, reason))
     return EligibilityAudit(loaded_tax_year, tuple(audited))
+
+
+AUDIT_COLUMNS: tuple[str, ...] = (
+    "employee_id", "payment_id", "scheme", "test_date", "average_weekly_earnings",
+    "lel_before", "result_before", "lel_after", "result_after", "changed", "reason",
+)
+
+
+def _fixed(value: Decimal | None) -> str:
+    return "" if value is None else f"{value:.2f}"
+
+
+def audit_rows(audit: EligibilityAudit, changes_only: bool = False) -> list[dict[str, str]]:
+    """One row per payment, ordered by employee. ``reason`` is empty when nothing changed."""
+    source = audit.changes if changes_only else audit.audited
+    return [
+        {
+            "employee_id": a.payment.employee_id,
+            "payment_id": a.payment.payment_id,
+            "scheme": a.payment.scheme,
+            "test_date": a.payment.test_date.isoformat(),
+            "average_weekly_earnings": _fixed(a.payment.average_weekly_earnings),
+            "lel_before": _fixed(a.before.lel),
+            "result_before": a.before.result.value,
+            "lel_after": _fixed(a.after.lel),
+            "result_after": a.after.result.value,
+            "changed": "yes" if a.changed else "no",
+            "reason": a.reason.value if a.reason else "",
+        }
+        for a in source
+    ]
+
+
+def audit_csv(audit: EligibilityAudit, changes_only: bool = False) -> bytes:
+    """The audit in the shared finance CSV format (UTF-8 with BOM, every field quoted)."""
+    return csv_bytes(AUDIT_COLUMNS, audit_rows(audit, changes_only))
+
+
+__all__ = [
+    "AUDIT_COLUMNS",
+    "LEL_CODE",
+    "SCHEMES",
+    "SSP_EARNINGS_TEST_LAST_DAY",
+    "AuditError",
+    "Audited",
+    "EligibilityAudit",
+    "Evaluation",
+    "Reason",
+    "Result",
+    "StatutoryPayment",
+    "audit_csv",
+    "audit_eligibility",
+    "audit_rows",
+    "evaluate_after_load",
+    "evaluate_before_load",
+    "lel_carried_forward",
+    "lel_in_force",
+    "lel_rows",
+    "rows_before_load",
+]
