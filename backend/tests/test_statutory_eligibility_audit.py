@@ -18,6 +18,8 @@ from app.core.statutory_eligibility_audit import (
     Reason,
     Result,
     StatutoryPayment,
+    lel_carried_forward,
+    lel_in_force,
 )
 from app.core.statutory_reference import SEED_ROWS
 
@@ -55,3 +57,33 @@ def test_a_payment_must_have_ids_a_known_scheme_and_money_earnings() -> None:
     with pytest.raises(AuditError, match="float"):
         StatutoryPayment("P", "E", "SSP", date(2026, 6, 1), 200.5)  # type: ignore[arg-type]
     assert pay("P", "E", "SSP", date(2026, 6, 1), "200.005").average_weekly_earnings == D("200.01")
+
+
+def test_the_lel_in_force_is_the_row_whose_period_covers_the_date() -> None:
+    assert lel_in_force(real_rows(), date(2026, 3, 10)) == D("125")
+    assert lel_in_force(real_rows(), date(2025, 4, 6)) == D("125")
+
+
+def test_the_last_day_of_the_period_is_covered_and_the_next_day_is_not() -> None:
+    assert lel_in_force(real_rows(), date(2026, 4, 5)) == D("125")
+    assert lel_in_force(real_rows(), date(2026, 4, 6)) is None
+
+
+def test_no_row_for_the_date_gives_none_not_a_default() -> None:
+    assert lel_in_force(real_rows(), date(2026, 5, 12)) is None
+    assert lel_in_force(real_rows(), date(2025, 1, 1)) is None
+
+
+def test_two_rows_covering_one_day_stop_the_audit() -> None:
+    clash = [*real_rows(), *load_rows("statutory", [{
+        "code": "LEL_WEEKLY", "value": "130", "valid_from": "2026-01-01", "valid_to": "2026-12-31",
+        "tax_year": "2025/26", "source_url": "x",
+    }])]
+    with pytest.raises(AuditError, match="2 LEL_WEEKLY rows cover 2026-03-10"):
+        lel_in_force(clash, date(2026, 3, 10))
+
+
+def test_the_last_lel_is_carried_forward_past_the_end_of_its_period() -> None:
+    assert lel_carried_forward(real_rows(), date(2026, 5, 12)) == D("125")
+    assert lel_carried_forward(real_rows(), date(2025, 1, 1)) is None
+    assert lel_carried_forward([*real_rows(), *lel_2026()], date(2026, 5, 12)) == D("129")

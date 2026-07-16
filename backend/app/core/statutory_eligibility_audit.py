@@ -97,3 +97,31 @@ class Evaluation:
     result: Result
     reason: Reason
     lel: Decimal | None
+
+
+def lel_rows(rows: Iterable[ReferenceRow]) -> list[ReferenceRow]:
+    return [r for r in rows if r.code == LEL_CODE]
+
+
+def lel_in_force(rows: Iterable[ReferenceRow], on: date) -> Decimal | None:
+    """The LEL whose effective period covers ``on``, or ``None`` if none does.
+
+    Two rows covering the same day is a defect in the data and stops the audit.
+    """
+    covering = [
+        r for r in lel_rows(rows)
+        if r.effective_from <= on and (r.effective_to is None or on <= r.effective_to)
+    ]
+    if len(covering) > 1:
+        raise AuditError(f"{len(covering)} {LEL_CODE} rows cover {on.isoformat()}")
+    return covering[0].value if covering else None
+
+
+def lel_carried_forward(rows: Iterable[ReferenceRow], on: date) -> Decimal | None:
+    """The most recent LEL that started on or before ``on``, even if its period has ended.
+
+    This is what a system without the new tax year's rows can do: keep using the last
+    figure it has. It is used only to reconstruct the result before the 2026/27 load.
+    """
+    started = [r for r in lel_rows(rows) if r.effective_from <= on]
+    return max(started, key=lambda r: r.effective_from).value if started else None
