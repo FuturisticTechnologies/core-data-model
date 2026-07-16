@@ -125,3 +125,39 @@ def lel_carried_forward(rows: Iterable[ReferenceRow], on: date) -> Decimal | Non
     """
     started = [r for r in lel_rows(rows) if r.effective_from <= on]
     return max(started, key=lambda r: r.effective_from).value if started else None
+
+
+def _test(payment: StatutoryPayment, lel: Decimal | None, missing: Reason) -> Evaluation:
+    if lel is None:
+        return Evaluation(Result.NOT_TESTABLE, missing, None)
+    if payment.average_weekly_earnings >= lel:
+        return Evaluation(Result.ELIGIBLE, Reason.AT_OR_ABOVE_LEL, lel)
+    return Evaluation(Result.NOT_ELIGIBLE, Reason.BELOW_LEL, lel)
+
+
+def evaluate_after_load(
+    payment: StatutoryPayment, rows: Iterable[ReferenceRow]
+) -> Evaluation:
+    """The result under the rules and rates in force for the test date. Never a guess.
+
+    SSP from 6 April 2026 has no earnings test. Otherwise the LEL must be in force for
+    the date; if no row covers it the payment is ``not_testable``, because comparing
+    earnings with a figure that is not in the data would be a guess.
+    """
+    if payment.scheme == "SSP" and payment.test_date >= SSP_EARNINGS_TEST_LAST_DAY:
+        return Evaluation(Result.ELIGIBLE, Reason.NO_EARNINGS_TEST, None)
+    return _test(payment, lel_in_force(rows, payment.test_date), Reason.NO_LEL_IN_FORCE)
+
+
+def evaluate_before_load(
+    payment: StatutoryPayment, rows: Iterable[ReferenceRow]
+) -> Evaluation:
+    """The result before the 2026/27 load: the old rule for SSP and the last LEL carried on."""
+    return _test(
+        payment, lel_carried_forward(rows, payment.test_date), Reason.NO_LEL_IN_FORCE
+    )
+
+
+def rows_before_load(rows: Iterable[ReferenceRow], loaded_tax_year: str) -> list[ReferenceRow]:
+    """The rows that were already loaded before ``loaded_tax_year`` was added."""
+    return [r for r in rows if r.tax_year < loaded_tax_year]
