@@ -18,6 +18,7 @@ from app.core.statutory_eligibility_audit import (
     Reason,
     Result,
     StatutoryPayment,
+    audit_eligibility,
     evaluate_after_load,
     evaluate_before_load,
     lel_carried_forward,
@@ -134,3 +135,65 @@ def test_before_the_load_the_last_lel_was_used_and_ssp_had_its_test() -> None:
 def test_before_any_lel_exists_the_result_is_not_testable() -> None:
     early = evaluate_before_load(pay("P", "E", "SMP", date(2024, 1, 1), "200"), real_rows())
     assert early.result == Result.NOT_TESTABLE
+
+
+def payments() -> list[StatutoryPayment]:
+    return [
+        pay("P1", "E1", "SSP", date(2026, 3, 10), "120"),
+        pay("P2", "E2", "SSP", date(2026, 5, 12), "110"),
+        pay("P3", "E3", "SSP", date(2026, 5, 12), "300"),
+        pay("P4", "E4", "SMP", date(2026, 2, 2), "200"),
+        pay("P5", "E5", "SMP", date(2026, 6, 1), "200"),
+        pay("P6", "E6", "SPP", date(2026, 7, 1), "100"),
+        pay("P7", "E7", "SMP", date(2026, 3, 30), "120"),
+    ]
+
+
+def real_audit():
+    return audit_eligibility(payments(), real_rows())
+
+
+def test_only_the_results_that_changed_are_listed_as_changes() -> None:
+    assert [a.payment.employee_id for a in real_audit().changes] == ["E2", "E5", "E6"]
+    assert len(real_audit().audited) == 7
+
+
+def test_a_result_that_did_not_change_has_no_reason() -> None:
+    for audited in real_audit().audited:
+        assert (audited.reason is None) == (not audited.changed)
+
+
+def test_the_ssp_change_is_the_removal_of_the_earnings_test() -> None:
+    e2 = next(a for a in real_audit().audited if a.payment.employee_id == "E2")
+    assert (e2.before.result, e2.after.result) == (Result.NOT_ELIGIBLE, Result.ELIGIBLE)
+    assert e2.reason == Reason.SSP_TEST_REMOVED
+
+
+def test_the_smp_and_spp_changes_are_the_lel_not_being_loaded_for_2026_27() -> None:
+    changes = {a.payment.employee_id: a for a in real_audit().changes}
+    assert changes["E5"].reason == changes["E6"].reason == Reason.LEL_NOT_LOADED
+    assert changes["E5"].before.result == Result.ELIGIBLE
+    assert changes["E6"].before.result == Result.NOT_ELIGIBLE
+    assert changes["E5"].after.result == Result.NOT_TESTABLE
+
+
+def test_a_raised_lel_changes_the_result_and_the_reason_is_the_lel() -> None:
+    audit = audit_eligibility(
+        [pay("P8", "E8", "SMP", date(2026, 5, 1), "127")], [*real_rows(), *lel_2026("129")]
+    )
+    (change,) = audit.changes
+    assert (change.before.lel, change.after.lel) == (D("125"), D("129"))
+    assert (change.before.result, change.after.result) == (Result.ELIGIBLE, Result.NOT_ELIGIBLE)
+    assert change.reason == Reason.LEL_CHANGED
+
+
+def test_counts_by_result_before_and_after() -> None:
+    audit = real_audit()
+    assert audit.count(Result.NOT_TESTABLE) == 2
+    assert audit.count(Result.NOT_TESTABLE, after=False) == 0
+    assert audit.count(Result.ELIGIBLE, after=False) == 3
+
+
+def test_a_payment_listed_twice_is_refused() -> None:
+    with pytest.raises(AuditError, match="more than once"):
+        audit_eligibility([*payments(), payments()[0]], real_rows())

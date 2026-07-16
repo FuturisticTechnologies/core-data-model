@@ -161,3 +161,63 @@ def evaluate_before_load(
 def rows_before_load(rows: Iterable[ReferenceRow], loaded_tax_year: str) -> list[ReferenceRow]:
     """The rows that were already loaded before ``loaded_tax_year`` was added."""
     return [r for r in rows if r.tax_year < loaded_tax_year]
+
+
+@dataclass(frozen=True)
+class Audited:
+    """One payment with its result before and after the load, and the reason for any change."""
+
+    payment: StatutoryPayment
+    before: Evaluation
+    after: Evaluation
+    reason: Reason | None
+
+    @property
+    def changed(self) -> bool:
+        return self.before.result != self.after.result
+
+
+def _change_reason(before: Evaluation, after: Evaluation) -> Reason:
+    if after.reason == Reason.NO_EARNINGS_TEST:
+        return Reason.SSP_TEST_REMOVED
+    if after.result == Result.NOT_TESTABLE:
+        return Reason.LEL_NOT_LOADED
+    if before.lel is not None and after.lel is not None and before.lel != after.lel:
+        return Reason.LEL_CHANGED
+    return Reason.OTHER
+
+
+@dataclass(frozen=True)
+class EligibilityAudit:
+    loaded_tax_year: str
+    audited: tuple[Audited, ...]
+
+    @property
+    def changes(self) -> tuple[Audited, ...]:
+        return tuple(a for a in self.audited if a.changed)
+
+    def count(self, result: Result, *, after: bool = True) -> int:
+        return sum(1 for a in self.audited if (a.after if after else a.before).result == result)
+
+
+def audit_eligibility(
+    payments: Iterable[StatutoryPayment],
+    rows: Iterable[ReferenceRow],
+    loaded_tax_year: str = "2026/27",
+) -> EligibilityAudit:
+    """Test every payment before and after the load and give each change its reason.
+
+    A payment listed twice is refused. A result that did not change has no reason.
+    """
+    payments, rows = list(payments), list(rows)
+    ids = [p.payment_id for p in payments]
+    if len(set(ids)) != len(ids):
+        raise AuditError("a payment is listed more than once")
+    earlier = rows_before_load(rows, loaded_tax_year)
+    audited = []
+    for payment in sorted(payments, key=lambda p: (p.employee_id, p.test_date, p.payment_id)):
+        before = evaluate_before_load(payment, earlier)
+        after = evaluate_after_load(payment, rows)
+        reason = _change_reason(before, after) if before.result != after.result else None
+        audited.append(Audited(payment, before, after, reason))
+    return EligibilityAudit(loaded_tax_year, tuple(audited))

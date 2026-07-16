@@ -69,3 +69,33 @@ has no reason recorded.
 | `lel_not_loaded_for_the_period` | After the load there is no LEL for the period, so the result is now `not_testable` |
 | `lel_changed` | A different LEL applies after the load and moves AWE across it (the old and new limits are in the export) |
 | `other` | A change none of the above explains, for a person to look at |
+
+## 6. What the real reference data gives
+
+The reference data in this repository has the 2025/26 LEL (£125.00 a week) and **no
+2026/27 LEL**. The 2026/27 figure was left out because it had not been confirmed, and
+the [change log](./reference-data-change-log.md) reports this as finding `REF-COV-01`.
+
+So for payments with a test date in 2026/27:
+
+- **SSP** is not affected by the missing LEL. The earnings test has gone, so the result
+  is `eligible`, and any SSP employee who was below £125.00 and was not eligible before
+  is now eligible (`ssp_earnings_test_removed`).
+- **SMP and SPP cannot be tested.** Every one changes to `not_testable`
+  (`lel_not_loaded_for_the_period`), whether it was eligible or not before.
+
+The worked example has seven payments:
+
+| Employee | Scheme | Test date | AWE | Before | After | Reason |
+|---|---|---|---|---|---|---|
+| E1 | SSP | 10 Mar 2026 | 120.00 | not eligible | not eligible | |
+| E2 | SSP | 12 May 2026 | 110.00 | not eligible | eligible | SSP earnings test removed |
+| E3 | SSP | 12 May 2026 | 300.00 | eligible | eligible | |
+| E4 | SMP | 2 Feb 2026 | 200.00 | eligible | eligible | |
+| E5 | SMP | 1 Jun 2026 | 200.00 | eligible | not testable | LEL not loaded for the period |
+| E6 | SPP | 1 Jul 2026 | 100.00 | not eligible | not testable | LEL not loaded for the period |
+| E7 | SMP | 30 Mar 2026 | 120.00 | not eligible | not eligible | |
+
+Three employees changed. The two SMP and SPP changes will go away, or turn into real
+eligibility results, when the 2026/27 LEL is seeded. A test fails when that happens, to
+prompt this page and the example to be updated.
