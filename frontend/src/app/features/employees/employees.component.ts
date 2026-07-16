@@ -63,6 +63,9 @@ import {
               <option [value]="s">{{ s }}</option>
             }
           </select>
+          <span class="pf-muted pf-toolbar__count">
+            {{ visible().length }} of {{ employees().length }}
+          </span>
         </div>
 
         <div class="pf-table-wrap">
@@ -94,6 +97,9 @@ import {
               }
             </tbody>
           </table>
+          @if (visible().length === 0) {
+            <p class="pf-no-match">No employees match your search.</p>
+          }
         </div>
       }
     </section>
