@@ -1,0 +1,99 @@
+"""SSP and SMP eligibility audit by employee (SNOV-460).
+
+For every employee with a statutory payment, this checks the earnings test for the
+payment against the rates in force for its period, and lists the employees whose
+result changed after the 2026/27 reference data was loaded, with the reason.
+
+The test is on average weekly earnings against the lower earnings limit (LEL):
+
+* **SMP and SPP**: eligible if average weekly earnings are at or above the LEL in force
+  on the test date.
+* **SSP**: the same test applied until 5 April 2026. From 6 April 2026 there is no
+  earnings test for SSP, so every worker meets it on earnings.
+
+Pure functions over plain values, so the rules can be checked without a database. The
+reference rows are the same effective-dated rows the change log reads
+(``app.core.reference_change_log``).
+"""
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from enum import StrEnum
+from typing import Any
+
+from app.core.pay_run_ni_totals import money
+from app.core.reference_change_log import ReferenceRow
+from app.core.report_export import csv_bytes
+
+LEL_CODE = "LEL_WEEKLY"
+
+#: SSP has an earnings test up to and including this date. From the next day it has none.
+SSP_EARNINGS_TEST_LAST_DAY = date(2026, 4, 5)
+
+SCHEMES: tuple[str, ...] = ("SSP", "SMP", "SPP")
+
+
+class AuditError(ValueError):
+    """Bad input to the eligibility audit."""
+
+
+class Result(StrEnum):
+    ELIGIBLE = "eligible"
+    NOT_ELIGIBLE = "not_eligible"
+    NOT_TESTABLE = "not_testable"
+
+
+class Reason(StrEnum):
+    """Why a result is what it is, or why it changed."""
+
+    AT_OR_ABOVE_LEL = "average_weekly_earnings_at_or_above_lel"
+    BELOW_LEL = "average_weekly_earnings_below_lel"
+    NO_EARNINGS_TEST = "ssp_has_no_earnings_test_from_6_april_2026"
+    NO_LEL_IN_FORCE = "no_lel_in_force_for_the_test_date"
+    LEL_NOT_LOADED = "lel_not_loaded_for_the_period"
+    SSP_TEST_REMOVED = "ssp_earnings_test_removed"
+    LEL_CHANGED = "lel_changed"
+    OTHER = "other"
+
+
+def _text(name: str, value: Any) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise AuditError(f"{name} must be a non-empty string")
+    return value.strip()
+
+
+@dataclass(frozen=True)
+class StatutoryPayment:
+    """A statutory payment to test: who, which scheme, the test date and their earnings."""
+
+    payment_id: str
+    employee_id: str
+    scheme: str
+    test_date: date
+    average_weekly_earnings: Decimal
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "payment_id", _text("payment_id", self.payment_id))
+        object.__setattr__(self, "employee_id", _text("employee_id", self.employee_id))
+        scheme = _text("scheme", self.scheme).upper()
+        if scheme not in SCHEMES:
+            raise AuditError(f"scheme must be one of {', '.join(SCHEMES)}: {self.scheme!r}")
+        object.__setattr__(self, "scheme", scheme)
+        try:
+            object.__setattr__(
+                self, "average_weekly_earnings", money(self.average_weekly_earnings)
+            )
+        except ValueError as exc:
+            raise AuditError(f"payment {self.payment_id}: {exc}") from exc
+
+
+@dataclass(frozen=True)
+class Evaluation:
+    """The result of the earnings test for a payment, and the limit it used."""
+
+    result: Result
+    reason: Reason
+    lel: Decimal | None

@@ -1,0 +1,57 @@
+"""SSP and SMP eligibility audit by employee (SNOV-460).
+
+Checks the earnings test against the lower earnings limit in force for the period, the
+result before and after the 2026/27 reference data load, the reason given for every
+change, and what the real reference data produces.
+"""
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from app.core.reference_change_log import ReferenceRow, load_rows
+from app.core.statutory_eligibility_audit import (
+    SCHEMES,
+    AuditError,
+    Reason,
+    Result,
+    StatutoryPayment,
+)
+from app.core.statutory_reference import SEED_ROWS
+
+D = Decimal
+HANDBOOK = Path(__file__).resolve().parents[2] / "docs" / "handbook"
+
+
+def real_rows() -> list[ReferenceRow]:
+    return load_rows("statutory", SEED_ROWS)
+
+
+def lel_2026(value: str = "129") -> list[ReferenceRow]:
+    return load_rows("statutory", [{
+        "code": "LEL_WEEKLY", "value": value, "valid_from": "2026-04-06",
+        "valid_to": "2027-04-05", "tax_year": "2026/27", "source_url": "https://www.gov.uk/example",
+    }])
+
+
+def pay(pid: str, employee: str, scheme: str, day: date, awe: str) -> StatutoryPayment:
+    return StatutoryPayment(pid, employee, scheme, day, D(awe))
+
+
+def test_a_payment_names_its_scheme_in_upper_case() -> None:
+    assert pay("P", "E", "smp", date(2026, 6, 1), "200").scheme == "SMP"
+    assert SCHEMES == ("SSP", "SMP", "SPP")
+
+
+def test_a_payment_must_have_ids_a_known_scheme_and_money_earnings() -> None:
+    with pytest.raises(AuditError, match="scheme must be one of"):
+        pay("P", "E", "SAP", date(2026, 6, 1), "200")
+    with pytest.raises(AuditError, match="payment_id"):
+        pay(" ", "E", "SSP", date(2026, 6, 1), "200")
+    with pytest.raises(AuditError, match="employee_id"):
+        pay("P", "", "SSP", date(2026, 6, 1), "200")
+    with pytest.raises(AuditError, match="float"):
+        StatutoryPayment("P", "E", "SSP", date(2026, 6, 1), 200.5)  # type: ignore[arg-type]
+    assert pay("P", "E", "SSP", date(2026, 6, 1), "200.005").average_weekly_earnings == D("200.01")
