@@ -49,7 +49,8 @@ export function matchesQuery(employee: Employee, query: string): boolean {
     employee.email,
     employee.employee_number,
     employee.national_insurance_number,
-  ].some((field) => field.toLowerCase().includes(q));
+  ].some((field) => field.toLowerCase().includes(q)) ||
+    employee.national_insurance_number.toLowerCase().includes(q.replace(/\s/g, ''));
 }
 
 /** An empty status means "all statuses". */

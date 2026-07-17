@@ -37,6 +37,7 @@ describe('employee list utils', () => {
     expect(filterEmployees(list, 'GRACE@', '')).toEqual([grace]);
     expect(filterEmployees(list, 'emp-0002', '')).toEqual([grace]);
     expect(filterEmployees(list, 'ab1234', '')).toEqual([base]);
+    expect(filterEmployees(list, 'ab 12 34', '')).toEqual([base]);
   });
 
   it('filters by status', () => {
