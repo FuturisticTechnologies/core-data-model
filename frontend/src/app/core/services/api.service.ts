@@ -1,9 +1,17 @@
-import { HttpClient, HttpContext } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { IDEMPOTENCY_KEY } from '../http/idempotency-key';
+
+export interface PageOptions {
+  limit?: number;
+  offset?: number;
+}
+
+/** Backend list endpoints reject limit > 500. */
+export const MAX_PAGE_SIZE = 500;
 
 export interface HealthStatus {
   status: string;
@@ -158,8 +166,15 @@ export class ApiService {
     return this.http.get<MilestoneInfo>(`${this.base}/meta/milestone`);
   }
 
-  listEmployees(): Observable<Employee[]> {
-    return this.http.get<Employee[]>(`${this.base}/employees`);
+  listEmployees(options: PageOptions = {}): Observable<Employee[]> {
+    let params = new HttpParams();
+    if (options.limit !== undefined) {
+      params = params.set('limit', Math.min(MAX_PAGE_SIZE, Math.max(1, options.limit)));
+    }
+    if (options.offset !== undefined) {
+      params = params.set('offset', Math.max(0, options.offset));
+    }
+    return this.http.get<Employee[]>(`${this.base}/employees`, { params });
   }
 
   getEmployee(id: string): Observable<Employee> {
