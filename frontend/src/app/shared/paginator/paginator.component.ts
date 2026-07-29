@@ -8,6 +8,49 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
   selector: 'pf-paginator',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [
+    `
+      .pf-paginator {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 12px;
+        margin-top: 12px;
+        font-size: 13px;
+        color: var(--pf-color-ink-muted);
+      }
+
+      .pf-paginator__size {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .pf-paginator__range {
+        min-width: 110px;
+        text-align: right;
+      }
+
+      select,
+      button {
+        border: 1px solid var(--pf-color-border);
+        border-radius: var(--pf-radius);
+        background: #fff;
+        color: var(--pf-color-ink);
+        font: inherit;
+        padding: 6px 12px;
+      }
+
+      button {
+        cursor: pointer;
+
+        &:disabled {
+          opacity: 0.5;
+          cursor: default;
+        }
+      }
+    `,
+  ],
   template: `
     <nav class="pf-paginator" aria-label="Pagination">
       <label class="pf-paginator__size">
