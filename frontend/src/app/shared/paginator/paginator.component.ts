@@ -8,7 +8,25 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
   selector: 'pf-paginator',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: ``,
+  template: `
+    <nav class="pf-paginator" aria-label="Pagination">
+      <label class="pf-paginator__size">
+        Rows per page
+        <select [disabled]="disabled()" (change)="limitChange.emit(+$any($event.target).value)">
+          @for (size of pageSizes(); track size) {
+            <option [value]="size" [selected]="size === limit()">{{ size }}</option>
+          }
+        </select>
+      </label>
+      <span class="pf-paginator__range" aria-live="polite">{{ rangeLabel() }}</span>
+      <button type="button" [disabled]="disabled() || offset() === 0" (click)="previous.emit()">
+        Previous
+      </button>
+      <button type="button" [disabled]="disabled() || !hasNext()" (click)="next.emit()">
+        Next
+      </button>
+    </nav>
+  `,
 })
 export class PaginatorComponent {
   readonly offset = input.required<number>();
