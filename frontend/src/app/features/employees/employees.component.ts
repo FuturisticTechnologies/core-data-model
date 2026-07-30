@@ -107,7 +107,7 @@ import {
           [offset]="offset()"
           [limit]="pageSize()"
           [count]="employees().length"
-          [hasNext]="employees().length >= pageSize()"
+          [hasNext]="hasNext()"
           (previous)="previousPage()"
           (next)="nextPage()"
           (limitChange)="changePageSize($event)"
@@ -245,6 +245,14 @@ export class EmployeesComponent implements OnInit {
     { key: 'job_title', label: 'Role' },
   ];
 
+  // Offset of the final page once discovered; the API does not return a total count.
+  private readonly lastOffset = signal<number | null>(null);
+
+  readonly hasNext = computed(() => {
+    const last = this.lastOffset();
+    return last !== null ? this.offset() < last : this.employees().length >= this.pageSize();
+  });
+
   readonly statuses = computed(() =>
     [...new Set(this.employees().map((e) => e.employment_status))].sort(),
   );
@@ -302,6 +310,14 @@ export class EmployeesComponent implements OnInit {
   private load(): void {
     this.api.listEmployees({ limit: this.pageSize(), offset: this.offset() }).subscribe({
       next: (list) => {
+        if (list.length === 0 && this.offset() > 0) {
+          // The previous page was exactly full: step back and remember where the data ends.
+          const previous = Math.max(0, this.offset() - this.pageSize());
+          this.lastOffset.set(previous);
+          this.offset.set(previous);
+          this.load();
+          return;
+        }
         this.employees.set(list);
         this.loading.set(false);
       },
