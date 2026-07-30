@@ -215,6 +215,9 @@ export class EmployeesComponent implements OnInit {
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
 
+  readonly pageSize = signal(25);
+  readonly offset = signal(0);
+
   readonly query = signal('');
   readonly status = signal('');
   readonly sortKey = signal<SortKey | null>(null);
@@ -267,7 +270,26 @@ export class EmployeesComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.api.listEmployees().subscribe({
+    this.load();
+  }
+
+  nextPage(): void {
+    this.offset.update((o) => o + this.pageSize());
+    this.load();
+  }
+
+  previousPage(): void {
+    this.offset.update((o) => Math.max(0, o - this.pageSize()));
+    this.load();
+  }
+
+  changePageSize(size: number): void {
+    this.pageSize.set(size);
+    this.load();
+  }
+
+  private load(): void {
+    this.api.listEmployees({ limit: this.pageSize(), offset: this.offset() }).subscribe({
       next: (list) => {
         this.employees.set(list);
         this.loading.set(false);

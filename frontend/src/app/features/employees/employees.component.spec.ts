@@ -35,7 +35,7 @@ describe('EmployeesComponent', () => {
     component = fixture.componentInstance;
     fixture.detectChanges();
     TestBed.inject(HttpTestingController)
-      .expectOne('/api/v1/employees')
+      .expectOne((r) => r.url === '/api/v1/employees')
       .flush([
         { ...base, id: '2', first_name: 'Grace', last_name: 'Hopper', employment_status: 'terminated' },
         base,
