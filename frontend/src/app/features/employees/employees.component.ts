@@ -10,6 +10,7 @@ import {
 import { RouterLink } from '@angular/router';
 
 import { ApiService, Employee } from '../../core/services/api.service';
+import { PaginatorComponent } from '../../shared/paginator/paginator.component';
 import {
   SortDirection,
   SortKey,
@@ -20,7 +21,7 @@ import {
 @Component({
   selector: 'pf-employees',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, PaginatorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="pf-page">
@@ -101,6 +102,16 @@ import {
             <p class="pf-no-match">No employees match your search.</p>
           }
         </div>
+
+        <pf-paginator
+          [offset]="offset()"
+          [limit]="pageSize()"
+          [count]="employees().length"
+          [hasNext]="employees().length >= pageSize()"
+          (previous)="previousPage()"
+          (next)="nextPage()"
+          (limitChange)="changePageSize($event)"
+        />
       }
     </section>
   `,
