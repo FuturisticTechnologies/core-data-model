@@ -42,6 +42,38 @@ describe('EmployeesComponent', () => {
       ]);
   });
 
+  const http = () => TestBed.inject(HttpTestingController);
+  const nextRequest = () => http().expectOne((r) => r.url === '/api/v1/employees');
+
+  it('requests the next page using the page size as offset', () => {
+    component.nextPage();
+    const req = nextRequest();
+    expect(req.request.params.get('limit')).toBe('25');
+    expect(req.request.params.get('offset')).toBe('25');
+    req.flush([base]);
+    expect(component.employees().length).toBe(1);
+  });
+
+  it('steps back and stops at the last page when the next page is empty', () => {
+    component.nextPage();
+    nextRequest().flush([]);
+    const retry = nextRequest();
+    expect(retry.request.params.get('offset')).toBe('0');
+    retry.flush([base]);
+    expect(component.offset()).toBe(0);
+    expect(component.hasNext()).toBeFalse();
+  });
+
+  it('returns to the first page when the page size changes', () => {
+    component.nextPage();
+    nextRequest().flush([base]);
+    component.changePageSize(10);
+    const req = nextRequest();
+    expect(req.request.params.get('limit')).toBe('10');
+    expect(req.request.params.get('offset')).toBe('0');
+    req.flush([base]);
+  });
+
   it('lists distinct statuses for the filter', () => {
     expect(component.statuses()).toEqual(['active', 'terminated']);
   });
