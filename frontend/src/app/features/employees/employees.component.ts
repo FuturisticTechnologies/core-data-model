@@ -304,6 +304,8 @@ export class EmployeesComponent implements OnInit {
 
   changePageSize(size: number): void {
     this.pageSize.set(size);
+    this.offset.set(0);
+    this.lastOffset.set(null);
     this.load();
   }
 
