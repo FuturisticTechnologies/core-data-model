@@ -108,6 +108,7 @@ import {
           [limit]="pageSize()"
           [count]="employees().length"
           [hasNext]="hasNext()"
+          [disabled]="busy()"
           (previous)="previousPage()"
           (next)="nextPage()"
           (limitChange)="changePageSize($event)"
@@ -226,6 +227,7 @@ export class EmployeesComponent implements OnInit {
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
 
+  readonly busy = signal(false);
   readonly pageSize = signal(25);
   readonly offset = signal(0);
 
@@ -310,6 +312,7 @@ export class EmployeesComponent implements OnInit {
   }
 
   private load(): void {
+    this.busy.set(true);
     this.api.listEmployees({ limit: this.pageSize(), offset: this.offset() }).subscribe({
       next: (list) => {
         if (list.length === 0 && this.offset() > 0) {
@@ -322,10 +325,12 @@ export class EmployeesComponent implements OnInit {
         }
         this.employees.set(list);
         this.loading.set(false);
+        this.busy.set(false);
       },
       error: (err) => {
         this.error.set(err?.message ?? 'Unknown error');
         this.loading.set(false);
+        this.busy.set(false);
       },
     });
   }
