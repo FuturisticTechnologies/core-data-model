@@ -15,8 +15,14 @@ import pytest
 from app.core.reference_change_log import Change, ReferenceRow, changes_for, load_rows
 from app.core.reference_change_regression import (
     MEASURES,
+    NO_CHANGE,
+    REFERENCE_CHANGE,
+    RUN_BEFORE_CHANGE,
     ClosedRun,
     RegressionError,
+    candidates,
+    cause_for,
+    compare_run,
     measures_for,
     reference_changes,
     sample_runs,

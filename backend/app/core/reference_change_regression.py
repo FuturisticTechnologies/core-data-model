@@ -109,3 +109,71 @@ def measures_for(
         return DATASET_MEASURES[change.dataset]
     except KeyError as exc:
         raise RegressionError(f"no totals are known for dataset {change.dataset!r}") from exc
+
+
+@dataclass(frozen=True)
+class Difference:
+    """One total from the re-run that is not what was stored."""
+
+    run_id: str
+    pay_date: date
+    measure: str
+    stored: Decimal
+    rerun: Decimal
+
+    @property
+    def difference(self) -> Decimal:
+        return self.rerun - self.stored
+
+
+NO_CHANGE = "no_reference_change_in_force"
+RUN_BEFORE_CHANGE = "run_before_the_change"
+REFERENCE_CHANGE = "reference_change"
+
+
+def compare_run(run: ClosedRun, rerun: Mapping[str, Any]) -> list[Difference]:
+    """The totals that differ between the stored result and the re-run, to the penny."""
+    again = totals(rerun, f"re-run of {run.run_id}")
+    return [
+        Difference(run.run_id, run.pay_date, m, run.stored[m], again[m])
+        for m in MEASURES
+        if run.stored[m] != again[m]
+    ]
+
+
+def candidates(
+    diff: Difference,
+    changes: Iterable[Change],
+    code_measures: Mapping[str, tuple[str, ...]] | None = None,
+) -> list[Change]:
+    """The reference rows that were in force on the run's pay date and can move this total."""
+    return [
+        c for c in reference_changes(changes)
+        if diff.measure in measures_for(c, code_measures)
+        and c.effective_from < diff.pay_date
+        and (c.effective_to is None or diff.pay_date <= c.effective_to)
+    ]
+
+
+def cause_for(
+    diff: Difference,
+    changes: Iterable[Change],
+    code_measures: Mapping[str, tuple[str, ...]] | None = None,
+) -> tuple[str, list[Change]]:
+    """Why a total moved, and the reference rows that could have moved it.
+
+    ``reference_change``: a changed row was in force on the pay date, so the difference
+    is expected and the row is named. ``run_before_the_change``: only rows that start
+    after the pay date could move this total, so they cannot explain it. The last cause,
+    ``no_reference_change_in_force``, means nothing could. The last two are defects to
+    be looked at.
+    """
+    changes = list(changes)
+    found = candidates(diff, changes, code_measures)
+    if found:
+        return REFERENCE_CHANGE, found
+    later = [
+        c for c in reference_changes(changes)
+        if diff.measure in measures_for(c, code_measures) and c.effective_from > diff.pay_date
+    ]
+    return (RUN_BEFORE_CHANGE if later else NO_CHANGE), []

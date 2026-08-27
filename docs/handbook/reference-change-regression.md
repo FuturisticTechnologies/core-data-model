@@ -28,3 +28,25 @@ sample of closed pay runs after each change and shows which totals moved and why
 
 Each total is compared to the penny (shared money handling, floats refused). A run with a
 total missing is refused, not read as zero.
+
+## 3. The sample
+
+The sample is **repeatable**: runs are ordered by pay date then id and picked at even
+steps, always including the first and the last. The same runs are checked each time, and
+the sample covers the whole period instead of only the latest runs. A sample larger than
+the number of runs is every run. A run listed twice stops the check.
+
+The size is a parameter. A change to one dataset needs only the runs that dataset can
+reach, so the caller chooses the runs and the size.
+
+## 4. Which reference rows can cause a difference
+
+The rows come from the [change log](./reference-data-change-log.md). Only rows that are
+**introduced** or **changed** can move a total. A rollover into a new period with the same
+value cannot, and is left out.
+
+A difference is explained by a row that:
+
+1. Can move that total (the dataset table above, or a code the caller narrows), and
+2. Was **in force on the run's pay date**: it starts on or before the pay date and has not
+   ended before it. A row that starts on the pay date is in force that day.
