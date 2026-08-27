@@ -81,3 +81,31 @@ def sample_runs(runs: Iterable[ClosedRun], size: int) -> list[ClosedRun]:
         return ordered[:1]
     last = len(ordered) - 1
     return [ordered[round(i * last / (size - 1))] for i in range(size)]
+
+
+#: The totals each reference dataset can move. A statutory limit changes who is paid.
+DATASET_MEASURES: dict[str, tuple[str, ...]] = {
+    "paye": ("tax",),
+    "ni": ("employee_ni", "employer_ni"),
+    "statutory": ("statutory",),
+}
+
+
+def reference_changes(changes: Iterable[Change]) -> list[Change]:
+    """The rows that can change a run: new rates and rates whose value changed.
+
+    A rollover into a new period with the same value (``unchanged``) cannot move a total.
+    """
+    return [c for c in changes if c.change_type in (INTRODUCED, CHANGED)]
+
+
+def measures_for(
+    change: Change, code_measures: Mapping[str, tuple[str, ...]] | None = None
+) -> tuple[str, ...]:
+    """The totals a reference row can move: its code if the caller says, else its dataset."""
+    if code_measures and change.code in code_measures:
+        return code_measures[change.code]
+    try:
+        return DATASET_MEASURES[change.dataset]
+    except KeyError as exc:
+        raise RegressionError(f"no totals are known for dataset {change.dataset!r}") from exc

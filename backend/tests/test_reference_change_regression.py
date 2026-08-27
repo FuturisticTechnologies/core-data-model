@@ -17,6 +17,8 @@ from app.core.reference_change_regression import (
     MEASURES,
     ClosedRun,
     RegressionError,
+    measures_for,
+    reference_changes,
     sample_runs,
     totals,
 )
@@ -85,3 +87,53 @@ def test_a_run_listed_twice_or_an_empty_sample_is_refused() -> None:
         sample_runs([*runs(3), runs(3)[0]], 2)
     with pytest.raises(RegressionError, match="at least one"):
         sample_runs(runs(3), 0)
+
+
+def rows(*items: dict[str, str]) -> list[ReferenceRow]:
+    return load_rows("ni", items, "period")
+
+
+def ni_change(code: str, value: str, start: str, end: str | None, year: str) -> dict[str, str]:
+    return {
+        "code": code, "period": "weekly", "value": value, "valid_from": start,
+        "valid_to": end or "", "tax_year": year, "source_url": "https://www.gov.uk/example",
+    }
+
+
+def two_years() -> list[Change]:
+    return changes_for(rows(
+        ni_change("ST", "96", "2025-04-06", "2026-04-05", "2025/26"),
+        ni_change("ST", "96", "2026-04-06", "2027-04-05", "2026/27"),
+        ni_change("PT", "242", "2025-04-06", "2026-04-05", "2025/26"),
+        ni_change("PT", "250", "2026-04-06", "2027-04-05", "2026/27"),
+    ))
+
+
+def test_a_rollover_with_the_same_value_cannot_move_a_total() -> None:
+    kept = reference_changes(two_years())
+    assert [(c.code, c.change_type) for c in kept] == [
+        ("PT", "introduced"), ("ST", "introduced"), ("PT", "changed"),
+    ]
+
+
+def test_each_dataset_moves_its_own_totals() -> None:
+    (change, *_) = two_years()
+    assert measures_for(change) == ("employee_ni", "employer_ni")
+    paye = changes_for(load_rows("paye", [{
+        "code": "BASIC_RATE", "value": "20", "valid_from": "2026-04-06",
+        "valid_to": "2027-04-05", "tax_year": "2026/27",
+    }]))[0]
+    assert measures_for(paye) == ("tax",)
+
+
+def test_a_code_can_be_narrowed_to_the_totals_it_moves() -> None:
+    st = next(c for c in two_years() if c.code == "ST")
+    assert measures_for(st, {"ST": ("employer_ni",)}) == ("employer_ni",)
+
+
+def test_an_unknown_dataset_is_refused() -> None:
+    odd = changes_for(load_rows("bonus", [{
+        "code": "X", "value": "1", "valid_from": "2026-04-06", "tax_year": "2026/27",
+    }]))[0]
+    with pytest.raises(RegressionError, match="bonus"):
+        measures_for(odd)
