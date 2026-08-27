@@ -60,3 +60,24 @@ class ClosedRun:
     def __post_init__(self) -> None:
         object.__setattr__(self, "run_id", _text("run_id", self.run_id))
         object.__setattr__(self, "stored", totals(self.stored, f"run {self.run_id}"))
+
+
+def sample_runs(runs: Iterable[ClosedRun], size: int) -> list[ClosedRun]:
+    """A repeatable sample of closed runs, spread across the pay dates.
+
+    Runs are ordered by pay date then id and picked at even steps, always including the
+    first and the last, so the same runs are checked every time and the sample covers
+    the whole period rather than only the latest runs. A run listed twice is refused.
+    """
+    ordered = sorted(runs, key=lambda r: (r.pay_date, r.run_id))
+    ids = [r.run_id for r in ordered]
+    if len(set(ids)) != len(ids):
+        raise RegressionError("a pay run is listed more than once")
+    if size < 1:
+        raise RegressionError("the sample must have at least one run")
+    if size >= len(ordered):
+        return ordered
+    if size == 1:
+        return ordered[:1]
+    last = len(ordered) - 1
+    return [ordered[round(i * last / (size - 1))] for i in range(size)]
