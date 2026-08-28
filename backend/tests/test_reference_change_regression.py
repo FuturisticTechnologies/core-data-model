@@ -143,3 +143,50 @@ def test_an_unknown_dataset_is_refused() -> None:
     }]))[0]
     with pytest.raises(RegressionError, match="bonus"):
         measures_for(odd)
+
+
+def at(day: date, measure: str = "employer_ni", rerun: str = "420.00"):
+    (diff,) = compare_run(
+        ClosedRun("R1", day, stored()), stored(**{measure: rerun})
+    )
+    return diff
+
+
+def test_only_the_totals_that_differ_are_reported() -> None:
+    closed = run("R1", date(2026, 4, 30))
+    assert compare_run(closed, stored()) == []
+    diffs = compare_run(closed, stored(tax="1215.00", statutory="10.00"))
+    assert [(d.measure, d.difference) for d in diffs] == [
+        ("tax", D("15.00")), ("statutory", D("10.00")),
+    ]
+
+
+def test_a_penny_is_a_difference() -> None:
+    assert at(date(2026, 4, 30), "gross", "25000.01").difference == D("0.01")
+
+
+def test_a_rerun_with_a_total_missing_is_refused() -> None:
+    with pytest.raises(RegressionError, match="re-run of R1: no tax total"):
+        compare_run(run("R1", date(2026, 4, 30)), {"gross": "1", "employee_ni": "1"})
+
+
+def test_a_change_in_force_on_the_pay_date_explains_the_difference() -> None:
+    cause, found = cause_for(at(date(2026, 4, 30)), two_years())
+    assert cause == REFERENCE_CHANGE
+    assert [c.code for c in found] == ["PT"]
+
+
+def test_a_change_that_starts_on_the_pay_date_is_in_force_that_day() -> None:
+    assert [c.tax_year for c in candidates(at(date(2026, 4, 6)), two_years())] == ["2026/27"]
+    last_day = candidates(at(date(2026, 4, 5)), two_years())
+    assert {c.tax_year for c in last_day} == {"2025/26"}
+
+
+def test_a_difference_on_a_run_before_the_change_is_a_defect() -> None:
+    cause, found = cause_for(at(date(2025, 3, 31)), two_years()[2:])
+    assert (cause, found) == (RUN_BEFORE_CHANGE, [])
+
+
+def test_a_difference_no_reference_row_could_cause_has_no_reference_row() -> None:
+    cause, found = cause_for(at(date(2026, 4, 30), "gross", "26000.00"), two_years())
+    assert (cause, found) == (NO_CHANGE, [])

@@ -150,7 +150,7 @@ def candidates(
     return [
         c for c in reference_changes(changes)
         if diff.measure in measures_for(c, code_measures)
-        and c.effective_from < diff.pay_date
+        and c.effective_from <= diff.pay_date
         and (c.effective_to is None or diff.pay_date <= c.effective_to)
     ]
 
