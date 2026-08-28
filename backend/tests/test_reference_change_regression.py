@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from app.core.reference_change_log import Change, ReferenceRow, changes_for, load_rows
 from app.core.reference_change_regression import (
+    COLUMNS,
     MEASURES,
     NO_CHANGE,
     REFERENCE_CHANGE,
@@ -26,6 +27,8 @@ from app.core.reference_change_regression import (
     compare_run,
     measures_for,
     reference_changes,
+    regression_csv,
+    regression_rows,
     sample_runs,
     totals,
 )
@@ -236,3 +239,70 @@ def test_the_changes_given_decide_what_is_expected() -> None:
     narrowed = [c for c in two_years() if c.code == "PT"]
     with_st = check_regression(sample(), rerun_with(table), narrowed, 3, {"PT": ("employee_ni",)})
     assert [e.cause for e in with_st.explained] == [NO_CHANGE]
+
+
+def test_rows_are_ordered_by_run_then_measure_and_name_the_reference_rows() -> None:
+    table = {"R-04": {"employer_ni": "405.40", "employee_ni": "790.00"}}
+    result = check_regression(sample(), rerun_with(table), two_years(), 3)
+    out = regression_rows(result)
+    assert [(r["run_id"], r["measure"]) for r in out] == [
+        ("R-04", "employee_ni"), ("R-04", "employer_ni"),
+    ]
+    assert tuple(out[0]) == COLUMNS
+    assert out[1]["difference"] == "-9.60" and out[1]["cause"] == "reference_change"
+    assert out[1]["reference_rows"] == "ni PT weekly from 2026-04-06"
+
+
+def test_the_file_is_utf8_with_a_bom_and_every_field_quoted() -> None:
+    data = regression_csv(check_regression(sample(), rerun_with({}), two_years(), 3))
+    assert data.startswith(b"\xef\xbb\xbf")
+    assert data.decode("utf-8-sig").splitlines() == [",".join(f'"{c}"' for c in COLUMNS)]
+
+
+def read_csv(name: str) -> list[dict[str, str]]:
+    with (HANDBOOK / name).open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def real_changes() -> list[Change]:
+    """The real 2026/27 rows for the changes the example puts under test."""
+    every = changes_for([
+        *load_rows("paye", read_csv("paye-reference-data.csv")),
+        *load_rows("ni", read_csv("ni-reference-data.csv"), "period"),
+        *load_rows("statutory", SEED_ROWS),
+    ])
+    wanted = {("ni", "ST", "weekly"), ("statutory", "SSP_WEEKLY_RATE", ""),
+              ("statutory", "SMP_FLAT_RATE", "")}
+    return [
+        c for c in every
+        if (c.dataset, c.code, c.qualifier) in wanted and c.tax_year == "2026/27"
+    ]
+
+
+def example_bytes() -> bytes:
+    table = {
+        "R-2026-03": {"employer_ni": "412.50"},
+        "R-2026-04": {"employer_ni": "405.40", "statutory": "123.25"},
+        "R-2026-05": {"gross": "25010.00", "statutory": "194.32"},
+    }
+    closed = [
+        run("R-2026-03", date(2026, 3, 31), employer_ni="410.00"),
+        run("R-2026-04", date(2026, 4, 30), employer_ni="415.00", statutory="118.75"),
+        run("R-2026-05", date(2026, 5, 29), statutory="187.18"),
+    ]
+    return regression_csv(check_regression(closed, rerun_with(table), real_changes(), 3))
+
+
+def test_worked_example_is_what_the_check_produces() -> None:
+    assert (HANDBOOK / "reference-change-regression-example.csv").read_bytes() == example_bytes()
+
+
+def test_the_example_has_one_expected_difference_per_kind_and_two_defects() -> None:
+    out = list(csv.DictReader(example_bytes().decode("utf-8-sig").splitlines()))
+    assert [(r["run_id"], r["measure"], r["cause"]) for r in out] == [
+        ("R-2026-03", "employer_ni", RUN_BEFORE_CHANGE),
+        ("R-2026-04", "employer_ni", REFERENCE_CHANGE),
+        ("R-2026-04", "statutory", REFERENCE_CHANGE),
+        ("R-2026-05", "gross", NO_CHANGE),
+        ("R-2026-05", "statutory", REFERENCE_CHANGE),
+    ]

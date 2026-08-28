@@ -229,3 +229,65 @@ def check_regression(
             cause, rows = cause_for(diff, changes, code_measures)
             explained.append(Explained(diff, cause, tuple(rows)))
     return RegressionResult(tuple(r.run_id for r in sample), tuple(explained))
+
+
+COLUMNS: tuple[str, ...] = (
+    "run_id", "pay_date", "measure", "stored", "rerun", "difference", "cause", "reference_rows",
+)
+
+
+def _row_label(change: Change) -> str:
+    qualifier = f" {change.qualifier}" if change.qualifier else ""
+    return f"{change.dataset} {change.code}{qualifier} from {change.effective_from.isoformat()}"
+
+
+def regression_rows(result: RegressionResult) -> list[dict[str, str]]:
+    """One row per total that moved, by run then measure. Empty when every run matched."""
+    order = {m: i for i, m in enumerate(MEASURES)}
+    ordered = sorted(
+        result.explained, key=lambda e: (e.difference.run_id, order[e.difference.measure])
+    )
+    return [
+        {
+            "run_id": e.difference.run_id,
+            "pay_date": e.difference.pay_date.isoformat(),
+            "measure": e.difference.measure,
+            "stored": fixed(e.difference.stored),
+            "rerun": fixed(e.difference.rerun),
+            "difference": fixed(e.difference.difference),
+            "cause": e.cause,
+            "reference_rows": "; ".join(_row_label(c) for c in e.rows),
+        }
+        for e in ordered
+    ]
+
+
+def regression_csv(result: RegressionResult) -> bytes:
+    """The differences in the shared finance CSV format (UTF-8 with BOM, every field quoted)."""
+    return csv_bytes(COLUMNS, regression_rows(result))
+
+
+__all__ = [
+    "CHECK_CODE",
+    "COLUMNS",
+    "DATASET_MEASURES",
+    "MEASURES",
+    "NO_CHANGE",
+    "REFERENCE_CHANGE",
+    "RUN_BEFORE_CHANGE",
+    "ClosedRun",
+    "Difference",
+    "Explained",
+    "RegressionError",
+    "RegressionResult",
+    "candidates",
+    "cause_for",
+    "check_regression",
+    "compare_run",
+    "measures_for",
+    "reference_changes",
+    "regression_csv",
+    "regression_rows",
+    "sample_runs",
+    "totals",
+]
