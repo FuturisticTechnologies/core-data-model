@@ -50,3 +50,18 @@ A difference is explained by a row that:
 1. Can move that total (the dataset table above, or a code the caller narrows), and
 2. Was **in force on the run's pay date**: it starts on or before the pay date and has not
    ended before it. A row that starts on the pay date is in force that day.
+
+## 5. Causes
+
+| Cause | Meaning | Defect? |
+|---|---|---|
+| `reference_change` | One or more changed rows were in force on the pay date, so the difference is expected. The rows are named | No |
+| `run_before_the_change` | The only rows that could move this total start **after** the pay date, so they cannot explain it | **Yes** |
+| `no_reference_change_in_force` | No row could move this total | **Yes** |
+
+When several rows could have moved the same total, all are named. The report does not say
+which of them contributed how much, so a person decides from the rates.
+
+A defect is a run that moved without a reference reason. It usually means a rule that was
+changed in code, a run that read the wrong tax year's rows, or a stored total that was
+wrong to begin with.

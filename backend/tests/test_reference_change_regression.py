@@ -22,6 +22,7 @@ from app.core.reference_change_regression import (
     RegressionError,
     candidates,
     cause_for,
+    check_regression,
     compare_run,
     measures_for,
     reference_changes,
@@ -190,3 +191,48 @@ def test_a_difference_on_a_run_before_the_change_is_a_defect() -> None:
 def test_a_difference_no_reference_row_could_cause_has_no_reference_row() -> None:
     cause, found = cause_for(at(date(2026, 4, 30), "gross", "26000.00"), two_years())
     assert (cause, found) == (NO_CHANGE, [])
+
+
+def rerun_with(table: dict[str, dict[str, str]]):
+    return lambda closed: {**closed.stored, **table.get(closed.run_id, {})}
+
+
+def sample() -> list[ClosedRun]:
+    return [
+        run("R-03", date(2026, 3, 31)),
+        run("R-04", date(2026, 4, 30)),
+        run("R-05", date(2026, 5, 29)),
+    ]
+
+
+def test_runs_that_match_give_no_differences() -> None:
+    result = check_regression(sample(), rerun_with({}), two_years(), 3)
+    assert result.runs_checked == ("R-03", "R-04", "R-05")
+    assert result.explained == () and result.runs_with_differences == []
+
+
+def test_every_difference_is_explained_with_the_row_that_caused_it() -> None:
+    table = {"R-04": {"employer_ni": "405.40"}, "R-05": {"gross": "25010.00"}}
+    result = check_regression(sample(), rerun_with(table), two_years(), 3)
+    assert result.runs_with_differences == ["R-04", "R-05"]
+    assert [e.cause for e in result.explained] == [REFERENCE_CHANGE, NO_CHANGE]
+    assert [e.difference.run_id for e in result.defects] == ["R-05"]
+    assert result.count("employer_ni") == 1 and result.count("tax") == 0
+
+
+def test_only_the_sampled_runs_are_rerun() -> None:
+    seen: list[str] = []
+
+    def rerun(closed: ClosedRun) -> dict[str, object]:
+        seen.append(closed.run_id)
+        return dict(closed.stored)
+
+    check_regression(sample(), rerun, two_years(), 2)
+    assert seen == ["R-03", "R-05"]
+
+
+def test_the_changes_given_decide_what_is_expected() -> None:
+    table = {"R-04": {"employer_ni": "405.40"}}
+    narrowed = [c for c in two_years() if c.code == "PT"]
+    with_st = check_regression(sample(), rerun_with(table), narrowed, 3, {"PT": ("employee_ni",)})
+    assert [e.cause for e in with_st.explained] == [NO_CHANGE]

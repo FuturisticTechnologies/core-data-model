@@ -177,3 +177,55 @@ def cause_for(
         if diff.measure in measures_for(c, code_measures) and c.effective_from > diff.pay_date
     ]
     return (RUN_BEFORE_CHANGE if later else NO_CHANGE), []
+
+
+@dataclass(frozen=True)
+class Explained:
+    """A difference with its cause and the reference rows named for it."""
+
+    difference: Difference
+    cause: str
+    rows: tuple[Change, ...]
+
+    @property
+    def expected(self) -> bool:
+        return self.cause == REFERENCE_CHANGE
+
+
+@dataclass(frozen=True)
+class RegressionResult:
+    runs_checked: tuple[str, ...]
+    explained: tuple[Explained, ...]
+
+    @property
+    def runs_with_differences(self) -> list[str]:
+        return sorted({e.difference.run_id for e in self.explained})
+
+    @property
+    def defects(self) -> tuple[Explained, ...]:
+        return tuple(e for e in self.explained if not e.expected)
+
+    def count(self, measure: str) -> int:
+        return sum(1 for e in self.explained if e.difference.measure == measure)
+
+
+def check_regression(
+    runs: Iterable[ClosedRun],
+    rerun: Callable[[ClosedRun], Mapping[str, Any]],
+    changes: Iterable[Change],
+    sample_size: int,
+    code_measures: Mapping[str, tuple[str, ...]] | None = None,
+) -> RegressionResult:
+    """Re-run a sample of closed runs and explain every total that moved.
+
+    ``rerun`` takes a closed run and returns the five totals as now calculated, using the
+    reference data as it is after the change.
+    """
+    changes = list(changes)
+    sample = sample_runs(runs, sample_size)
+    explained: list[Explained] = []
+    for run in sample:
+        for diff in compare_run(run, rerun(run)):
+            cause, rows = cause_for(diff, changes, code_measures)
+            explained.append(Explained(diff, cause, tuple(rows)))
+    return RegressionResult(tuple(r.run_id for r in sample), tuple(explained))
