@@ -103,21 +103,107 @@ def test_an_unresolvable_audit_principal_is_caught(connection: Connection) -> No
         transaction.rollback()
 
 
-def test_an_orphaned_tenant_row_is_caught(connection: Connection) -> None:
+def _insert_employee(connection: Connection, tenant_id: str, number: str) -> str:
+    employee_id = str(uuid.uuid4())
+    connection.execute(
+        text(
+            "INSERT INTO employees (id, tenant_id, employee_number, first_name, "
+            "last_name, email, national_insurance_number, tax_code, ni_category, "
+            "employment_start_date, employment_status) "
+            "VALUES (:id, :tenant, :number, 'Data', 'Quality', :email, "
+            "'AB123456C', '1257L', 'A', '2026-04-06', 'active')"
+        ),
+        {
+            "id": employee_id,
+            "tenant": tenant_id,
+            "number": number,
+            "email": f"{number.lower()}@example.invalid",
+        },
+    )
+    return employee_id
+
+
+def _insert_tenant(connection: Connection, slug: str) -> str:
+    tenant_id = str(uuid.uuid4())
+    connection.execute(
+        text(
+            "INSERT INTO tenants (id, name, legal_name, slug, "
+            "default_pay_frequency, status) "
+            "VALUES (:id, :name, :name, :slug, 'monthly', 'active')"
+        ),
+        {"id": tenant_id, "name": f"Tenant {slug}", "slug": slug},
+    )
+    return tenant_id
+
+
+def test_a_cross_tenant_contract_is_caught(connection: Connection) -> None:
+    """TI-02, the one that can happen in production.
+
+    Both tenant ids are real and both foreign keys are satisfied, so nothing
+    in the schema objects. Only the relationship between the two rows is
+    wrong - which is exactly the class of fault the constraints cannot see.
+    """
     transaction = connection.begin()
     try:
+        tenant_a = _insert_tenant(connection, "dq-tenant-a")
+        tenant_b = _insert_tenant(connection, "dq-tenant-b")
+        employee_id = _insert_employee(connection, tenant_a, "DQ-0002")
+
         connection.execute(
             text(
-                "INSERT INTO employees (id, tenant_id, employee_number, first_name, "
-                "last_name, email, national_insurance_number, tax_code, ni_category, "
-                "employment_start_date, employment_status) "
-                "VALUES (:id, :tenant, 'DQ-0001', 'Orphan', 'Row', "
-                "'orphan@example.invalid', 'AB123456C', '1257L', 'A', "
-                "'2026-04-06', 'active')"
+                "INSERT INTO employment_contracts (id, tenant_id, employee_id, "
+                "contract_type, pay_frequency, effective_from, currency, is_primary) "
+                "VALUES (:id, :tenant, :employee, 'permanent', 'monthly', "
+                "'2026-04-06', 'GBP', false)"
             ),
-            {"id": str(uuid.uuid4()), "tenant": str(uuid.uuid4())},
+            # Filed under B, but the employee belongs to A.
+            {"id": str(uuid.uuid4()), "tenant": tenant_b, "employee": employee_id},
         )
+
         found = failures(run_checks(connection))
-        assert [result.check.code for result in found] == ["TI-01/employees"]
+        assert [result.check.code for result in found] == [CROSS_TENANT_CONTRACT.code]
+        assert found[0].offending_rows == 1
     finally:
         transaction.rollback()
+
+
+def test_an_orphaned_tenant_row_is_caught(connection: Connection) -> None:
+    """TI-01, which needs the foreign key out of the way to demonstrate.
+
+    On Postgres the constraint makes an unknown ``tenant_id`` unreachable
+    through normal writes, so this bypasses enforcement for the length of one
+    rolled-back transaction. That is not the check being redundant: it fires
+    on rows that arrive around the constraint - a restored dump, a COPY with
+    triggers disabled, or a table whose constraint was dropped during a
+    migration and not put back. Those are precisely the cases nothing else
+    would notice.
+    """
+    transaction = connection.begin()
+    try:
+        if connection.dialect.name == "postgresql":
+            # LOCAL, so the rollback restores enforcement even on failure.
+            try:
+                connection.execute(
+                    text("SET LOCAL session_replication_role = replica")
+                )
+            except Exception:  # pragma: no cover - depends on grants
+                pytest.skip("no rights to bypass foreign key enforcement")
+
+        _insert_employee(connection, str(uuid.uuid4()), "DQ-0001")  # nobody
+
+        found = failures(run_checks(connection))
+        assert [result.check.code for result in found] == ["TI-01/employees"]
+        assert found[0].offending_rows == 1
+    finally:
+        transaction.rollback()
+
+
+def test_foreign_key_enforcement_is_restored_after_the_bypass(
+    connection: Connection,
+) -> None:
+    """The bypass above must not leak into the rest of the session."""
+    if connection.dialect.name != "postgresql":
+        pytest.skip("nothing to restore - SQLite does not enforce these")
+
+    role = connection.execute(text("SHOW session_replication_role")).scalar_one()
+    assert role == "origin"
