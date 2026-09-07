@@ -1,0 +1,81 @@
+name: Data quality
+
+# Tenant isolation checks (M2-12).
+#
+# These read the tables directly, with no session tenant set, so they see what
+# row-level security hides from the application. Scheduled rather than only on
+# push: the failure mode is a row written badly weeks ago, not a bad commit.
+
+on:
+  schedule:
+    - cron: "41 5 * * *"  # daily, 05:41 UTC - before the working day
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "backend/app/core/data_quality.py"
+      - "backend/tests/test_data_quality.py"
+      - ".github/workflows/data-quality.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  tenant-isolation:
+    name: Tenant isolation checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: payroll
+          POSTGRES_PASSWORD: payroll_dev_pwd
+          POSTGRES_DB: payroll
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U payroll -d payroll"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    defaults:
+      run:
+        working-directory: backend
+
+    env:
+      APP_ENV: test
+      APP_DEBUG: "false"
+      APP_SECRET_KEY: ci-secret-key-at-least-32-characters-long
+      DATABASE_URL: postgresql+asyncpg://payroll:payroll_dev_pwd@localhost:5432/payroll
+      DATABASE_URL_SYNC: postgresql+psycopg2://payroll:payroll_dev_pwd@localhost:5432/payroll
+      REDIS_URL: redis://localhost:6379/0
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Apply migrations
+        run: alembic upgrade head
+
+      # The suite proves the checks still fire. Running them against a schema
+      # with no rows in it would prove only that zero equals zero.
+      - name: Verify the checks still catch a broken row
+        run: pytest tests/test_data_quality.py -q
+
+      - name: Report
+        run: python -m app.core.data_quality | tee "$GITHUB_STEP_SUMMARY"
