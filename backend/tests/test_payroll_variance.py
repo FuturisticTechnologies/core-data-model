@@ -27,6 +27,10 @@ from app.core.payroll_variance import (
     VarianceTieOutError,
     comparable_history,
     employee_baseline,
+    is_flagged,
+    measure_variance,
+    require_threshold,
+    variance_percent,
 )
 
 MONTH_ENDS = {
@@ -184,3 +188,63 @@ def test_baseline_skips_runs_the_employee_was_not_in() -> None:
     current = make_run("R-08", [line("R-08", "E1", "2000.00", "0")])
     baseline = employee_baseline("E1", comparable_history(current, history))
     assert [b.run_id for b in baseline] == ["R-07", "R-05"]
+
+
+def test_variance_percent_is_none_for_a_zero_baseline() -> None:
+    assert variance_percent(Decimal("100.00"), Decimal("0.00")) is None
+
+
+def test_variance_percent_is_relative_to_the_baseline() -> None:
+    assert variance_percent(Decimal("200.00"), Decimal("2000.00")) == Decimal("10.00")
+    assert variance_percent(Decimal("-500.00"), Decimal("2000.00")) == Decimal("-25.00")
+
+
+def test_baseline_is_the_average_of_the_baseline_lines() -> None:
+    baseline = [
+        line("R-07", "E1", "2000.00", "400.00"),
+        line("R-06", "E1", "2100.00", "420.00"),
+        line("R-05", "E1", "2200.00", "440.00"),
+    ]
+    current = line("R-08", "E1", "2310.00", "462.00")
+    result = measure_variance(Measure.GROSS, current, baseline, Decimal("10"))
+    assert result.baseline == Decimal("2100.00")
+    assert result.amount == Decimal("210.00")
+    assert result.percent == Decimal("10.00")
+
+
+def test_baseline_average_rounds_to_the_penny() -> None:
+    baseline = [
+        line("R-07", "E1", "1000.00", "0"),
+        line("R-06", "E1", "1000.00", "0"),
+        line("R-05", "E1", "1000.01", "0"),
+    ]
+    result = measure_variance(Measure.GROSS, baseline[0], baseline, Decimal("10"))
+    assert result.baseline == Decimal("1000.00")
+
+
+def test_measure_variance_needs_a_baseline() -> None:
+    with pytest.raises(VarianceError, match="no baseline"):
+        measure_variance(
+            Measure.NET, line("R-08", "E1", "1.00", "0"), [], DEFAULT_THRESHOLD_PERCENT
+        )
+
+
+def test_threshold_must_be_a_non_negative_decimal() -> None:
+    assert require_threshold("12.5") == Decimal("12.5")
+    with pytest.raises(VarianceError, match="float"):
+        require_threshold(10.0)
+    with pytest.raises(VarianceError, match="non-negative"):
+        require_threshold(Decimal("-1"))
+    with pytest.raises(VarianceError, match="not a threshold"):
+        require_threshold("ten")
+
+
+def test_pay_from_a_zero_baseline_is_flagged() -> None:
+    assert is_flagged(Decimal("50.00"), None, Decimal("10"))
+    assert not is_flagged(Decimal("0.00"), None, Decimal("10"))
+
+
+def test_a_movement_well_over_the_threshold_is_flagged_either_way() -> None:
+    assert is_flagged(Decimal("500.00"), Decimal("25.00"), Decimal("10"))
+    assert is_flagged(Decimal("-500.00"), Decimal("-25.00"), Decimal("10"))
+    assert not is_flagged(Decimal("20.00"), Decimal("1.00"), Decimal("10"))

@@ -204,3 +204,70 @@ def employee_baseline(
         if len(lines) == count:
             break
     return lines
+
+
+@dataclass(frozen=True)
+class MeasureVariance:
+    """One measure for one employee: current, baseline and the movement between them."""
+
+    measure: Measure
+    current: Decimal
+    baseline: Decimal | None
+    amount: Decimal | None
+    percent: Decimal | None
+    flagged: bool
+
+
+def require_threshold(value: Any) -> Decimal:
+    """Validate a flagging threshold: a non-negative percentage, never a float."""
+    if isinstance(value, float):
+        raise VarianceError("threshold must not be constructed from a float")
+    try:
+        threshold = value if isinstance(value, Decimal) else Decimal(str(value))
+    except Exception as exc:
+        raise VarianceError(f"not a threshold: {value!r}") from exc
+    if not threshold.is_finite() or threshold < ZERO:
+        raise VarianceError(f"threshold must be a finite, non-negative percentage: {value!r}")
+    return threshold
+
+
+def variance_percent(amount: Decimal, baseline: Decimal) -> Decimal | None:
+    """Movement as a percentage of the baseline, or ``None`` when the baseline is zero."""
+    if baseline == ZERO:
+        return None
+    return (amount / abs(baseline) * HUNDRED).quantize(PENNY, rounding=ROUND_HALF_UP)
+
+
+def is_flagged(amount: Decimal, percent: Decimal | None, threshold: Decimal) -> bool:
+    """A movement is flagged when it exceeds the threshold.
+
+    With a zero baseline there is no percentage to compare, so any non-zero amount
+    is flagged: pay that appears from nothing is exactly what payroll wants to see.
+    """
+    if percent is None:
+        return amount != ZERO
+    return abs(percent) > threshold
+
+
+def measure_variance(
+    measure: Measure,
+    current: RunLine,
+    baseline_lines: Sequence[RunLine],
+    threshold_percent: Decimal,
+) -> MeasureVariance:
+    """Compare one measure of the current line with the average of its baseline lines."""
+    if not baseline_lines:
+        raise VarianceError(f"{current.employee_number} has no baseline for {measure}")
+    values = [getattr(line, measure.value) for line in baseline_lines]
+    baseline = money(sum(values, ZERO) / len(values))
+    value = getattr(current, measure.value)
+    amount = value - baseline
+    percent = variance_percent(amount, baseline)
+    return MeasureVariance(
+        measure=measure,
+        current=value,
+        baseline=baseline,
+        amount=amount,
+        percent=percent,
+        flagged=is_flagged(amount, percent, threshold_percent),
+    )
