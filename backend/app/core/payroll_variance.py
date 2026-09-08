@@ -1,0 +1,164 @@
+"""Month-on-month payroll variance analysis (SNOV-445).
+
+Before a pay run is approved, payroll wants to know which employees were paid
+unusually compared with their recent pay. For each employee the report sets the
+current run's gross pay, total deductions and net pay against the average of that
+employee's previous three comparable runs, and shows the movement as an amount
+and a percentage.
+
+Rules the tests pin down:
+
+* *Comparable* runs are runs with the same pay frequency that ended before the
+  current run. An employee's baseline is the average over the latest three of
+  those runs in which the employee was paid.
+* An employee with fewer than three such runs is shown as ``not_comparable``,
+  with the reason, instead of being dropped. They still count in the run totals.
+* A measure is flagged when its movement reaches the threshold percentage. The
+  threshold is a parameter; the default is ``DEFAULT_THRESHOLD_PERCENT``.
+* Likely causes are reported only where the inputs show them: a statutory payment
+  starting or stopping, a tax code change, or a new starter. A flagged line with
+  no known cause has an empty cause list; the report never invents one.
+* The report is read-only over the stored run totals. Its current totals must tie
+  to the stored pay run totals to the penny, or it refuses to build.
+
+This module holds pure functions over plain values, so the rules are testable
+without a database. Money handling is shared with ``app.core.pay_run_ni_totals``:
+two places, ROUND_HALF_UP, and floats refused.
+"""
+from __future__ import annotations
+
+import csv
+import io
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
+from enum import StrEnum
+from typing import Any
+
+from app.core.pay_run_ni_totals import PENNY, ZERO, PayRunTotalsError, money
+
+#: Number of previous comparable runs the baseline is averaged over.
+BASELINE_RUNS = 3
+
+#: Movement, in percent, at which a measure is flagged unless the caller says otherwise.
+DEFAULT_THRESHOLD_PERCENT = Decimal("10.00")
+
+#: Check code quoted in tie-out errors, so a failure can be found in the logs.
+CHECK_CODE = "PR-VAR-01"
+
+HUNDRED = Decimal(100)
+
+
+class VarianceError(ValueError):
+    """An input to the variance report is not valid."""
+
+
+class VarianceTieOutError(VarianceError):
+    """The report's current totals do not tie to the stored pay run totals."""
+
+
+class Measure(StrEnum):
+    """The three figures compared for every employee."""
+
+    GROSS = "gross_pay"
+    DEDUCTIONS = "total_deductions"
+    NET = "net_pay"
+
+
+MEASURES: tuple[Measure, ...] = (Measure.GROSS, Measure.DEDUCTIONS, Measure.NET)
+
+
+class Status(StrEnum):
+    COMPARABLE = "comparable"
+    NOT_COMPARABLE = "not_comparable"
+
+
+class Cause(StrEnum):
+    """Likely reasons for a movement, reported only where the inputs show them."""
+
+    STATUTORY_PAYMENT = "statutory_payment"
+    TAX_CODE_CHANGE = "tax_code_change"
+    NEW_STARTER = "new_starter"
+
+
+def _require_text(name: str, value: Any) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise VarianceError(f"{name} must be a non-empty string")
+    return value.strip()
+
+
+def _require_money(name: str, value: Any) -> Decimal:
+    if value is None or value == "":
+        raise VarianceError(f"{name} is missing")
+    try:
+        return money(value)
+    except PayRunTotalsError as exc:
+        raise VarianceError(f"{name}: {exc}") from exc
+
+
+@dataclass(frozen=True)
+class RunLine:
+    """One employee's stored figures in one pay run."""
+
+    run_id: str
+    employee_number: str
+    gross_pay: Decimal
+    total_deductions: Decimal
+    net_pay: Decimal
+    tax_code: str
+    statutory_pay: Decimal = ZERO
+    new_starter: bool = False
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "run_id", _require_text("run_id", self.run_id))
+        employee = _require_text("employee_number", self.employee_number)
+        object.__setattr__(self, "employee_number", employee)
+        object.__setattr__(self, "tax_code", _require_text("tax_code", self.tax_code).upper())
+        for name in ("gross_pay", "total_deductions", "net_pay", "statutory_pay"):
+            value = _require_money(f"{employee} {name}", getattr(self, name))
+            object.__setattr__(self, name, value)
+        if self.gross_pay - self.total_deductions != self.net_pay:
+            raise VarianceError(
+                f"{employee} in run {self.run_id}: gross {self.gross_pay} less deductions "
+                f"{self.total_deductions} is not net {self.net_pay}"
+            )
+
+
+@dataclass(frozen=True)
+class PayRun:
+    """A pay run's lines, with the facts needed to decide which runs are comparable."""
+
+    run_id: str
+    pay_frequency: str
+    period_end: date
+    lines: tuple[RunLine, ...]
+    _index: dict[str, RunLine] = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "run_id", _require_text("run_id", self.run_id))
+        frequency = _require_text("pay_frequency", self.pay_frequency).lower()
+        object.__setattr__(self, "pay_frequency", frequency)
+        if not isinstance(self.period_end, date):
+            raise VarianceError(f"run {self.run_id} has no period end date")
+        lines = tuple(self.lines)
+        index: dict[str, RunLine] = {}
+        for line in lines:
+            if line.run_id != self.run_id:
+                raise VarianceError(
+                    f"line for {line.employee_number} belongs to run {line.run_id}, "
+                    f"not {self.run_id}"
+                )
+            if line.employee_number in index:
+                raise VarianceError(
+                    f"{line.employee_number} appears twice in run {self.run_id}"
+                )
+            index[line.employee_number] = line
+        object.__setattr__(self, "lines", lines)
+        object.__setattr__(self, "_index", index)
+
+    def line_for(self, employee_number: str) -> RunLine | None:
+        return self._index.get(employee_number)
+
+    def total(self, measure: Measure) -> Decimal:
+        return money(sum((getattr(line, measure.value) for line in self.lines), ZERO))
