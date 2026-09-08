@@ -162,3 +162,45 @@ class PayRun:
 
     def total(self, measure: Measure) -> Decimal:
         return money(sum((getattr(line, measure.value) for line in self.lines), ZERO))
+
+
+def comparable_history(current: PayRun, history: Iterable[PayRun]) -> list[PayRun]:
+    """Earlier runs on the same pay frequency as ``current``, newest first.
+
+    The current run itself, runs on another frequency, and runs that ended on or
+    after the current run's period end are left out. A run id given twice is an
+    error, because it would be averaged twice.
+    """
+    runs: dict[str, PayRun] = {}
+    for run in history:
+        if run.run_id == current.run_id:
+            continue
+        if run.pay_frequency != current.pay_frequency:
+            continue
+        if run.period_end >= current.period_end:
+            continue
+        if run.run_id in runs:
+            raise VarianceError(f"run {run.run_id} appears twice in the history")
+        runs[run.run_id] = run
+    return sorted(runs.values(), key=lambda run: run.period_end, reverse=True)
+
+
+def employee_baseline(
+    employee_number: str,
+    comparable_runs: Sequence[PayRun],
+    count: int = BASELINE_RUNS,
+) -> list[RunLine]:
+    """The employee's lines from their latest ``count`` comparable runs, newest first.
+
+    ``comparable_runs`` must be newest first, as ``comparable_history`` returns it.
+    The list is shorter than ``count`` when the employee has fewer prior runs.
+    """
+    lines: list[RunLine] = []
+    for run in comparable_runs:
+        line = run.line_for(employee_number)
+        if line is None:
+            continue
+        lines.append(line)
+        if len(lines) == count:
+            break
+    return lines
