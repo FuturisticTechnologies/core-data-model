@@ -27,6 +27,7 @@ from app.core.payroll_variance import (
     VarianceTieOutError,
     comparable_history,
     employee_baseline,
+    employee_variance,
     is_flagged,
     likely_causes,
     measure_variance,
@@ -299,3 +300,38 @@ def test_causes_come_in_a_fixed_order() -> None:
     baseline = [line("R-07", "E1", "2000.00", "400.00")]
     current = line("R-08", "E1", "2000.00", "400.00", tax_code="BR", statutory="10.00")
     assert likely_causes(current, baseline) == (Cause.STATUTORY_PAYMENT, Cause.TAX_CODE_CHANGE)
+
+
+def test_fewer_than_three_prior_runs_is_not_comparable_not_dropped() -> None:
+    baseline = [line("R-07", "E2", "1500.00", "250.00"), line("R-06", "E2", "1500.00", "250.00")]
+    result = employee_variance(
+        line("R-08", "E2", "3000.00", "800.00"), baseline, DEFAULT_THRESHOLD_PERCENT
+    )
+    assert result.status is Status.NOT_COMPARABLE
+    assert result.prior_runs == 2
+    assert result.reason == "2 prior comparable run(s); 3 needed"
+    assert not result.flagged
+    gross = result.measure(Measure.GROSS)
+    assert gross.current == Decimal("3000.00")
+    assert gross.baseline is None and gross.amount is None and gross.percent is None
+
+
+def test_an_employee_with_no_history_is_not_comparable() -> None:
+    result = employee_variance(
+        line("R-08", "E9", "1500.00", "250.00", new_starter=True), [], DEFAULT_THRESHOLD_PERCENT
+    )
+    assert result.status is Status.NOT_COMPARABLE
+    assert result.prior_runs == 0
+    assert result.causes == (Cause.NEW_STARTER,)
+
+
+def test_three_prior_runs_is_comparable_and_flags_a_big_movement() -> None:
+    baseline = [line(rid, "E1", "2000.00", "400.00") for rid in ("R-07", "R-06", "R-05")]
+    result = employee_variance(
+        line("R-08", "E1", "2600.00", "520.00"), baseline, DEFAULT_THRESHOLD_PERCENT
+    )
+    assert result.status is Status.COMPARABLE
+    assert result.reason == ""
+    assert result.flagged
+    assert result.measure(Measure.GROSS).percent == Decimal("30.00")
+    assert result.measure(Measure.NET).amount == Decimal("480.00")

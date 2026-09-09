@@ -290,3 +290,63 @@ def likely_causes(current: RunLine, baseline_lines: Sequence[RunLine]) -> tuple[
     if current.new_starter:
         causes.append(Cause.NEW_STARTER)
     return tuple(causes)
+
+
+@dataclass(frozen=True)
+class EmployeeVariance:
+    """One employee's row in the report."""
+
+    employee_number: str
+    status: Status
+    prior_runs: int
+    measures: tuple[MeasureVariance, ...]
+    causes: tuple[Cause, ...]
+    reason: str
+
+    @property
+    def flagged(self) -> bool:
+        return any(m.flagged for m in self.measures)
+
+    def measure(self, measure: Measure) -> MeasureVariance:
+        for item in self.measures:
+            if item.measure is measure:
+                return item
+        raise KeyError(f"no variance for {measure}")
+
+
+def employee_variance(
+    current: RunLine,
+    baseline_lines: Sequence[RunLine],
+    threshold_percent: Decimal,
+) -> EmployeeVariance:
+    """Build the report row for one employee.
+
+    With fewer than ``BASELINE_RUNS`` prior runs the row is ``not_comparable``: the
+    current figures are kept and the reason says how many runs were found.
+    """
+    causes = likely_causes(current, baseline_lines)
+    prior = len(baseline_lines)
+    if prior < BASELINE_RUNS:
+        measures = tuple(
+            MeasureVariance(m, getattr(current, m.value), None, None, None, False)
+            for m in MEASURES
+        )
+        return EmployeeVariance(
+            employee_number=current.employee_number,
+            status=Status.NOT_COMPARABLE,
+            prior_runs=prior,
+            measures=measures,
+            causes=causes,
+            reason=f"{prior} prior comparable run(s); {BASELINE_RUNS} needed",
+        )
+    measures = tuple(
+        measure_variance(m, current, baseline_lines, threshold_percent) for m in MEASURES
+    )
+    return EmployeeVariance(
+        employee_number=current.employee_number,
+        status=Status.COMPARABLE,
+        prior_runs=prior,
+        measures=measures,
+        causes=causes,
+        reason="",
+    )

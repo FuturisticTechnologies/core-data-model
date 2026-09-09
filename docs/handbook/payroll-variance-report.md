@@ -61,3 +61,36 @@ non-negative decimal; a float is refused, as it is everywhere money or rates are
 handled.
 
 An employee is flagged when any of their three measures is flagged.
+
+## 4. Employees who are not comparable
+
+An employee with **fewer than three prior comparable runs** is shown with status
+`not_comparable`. They are not excluded silently:
+
+- their current gross, deductions and net are shown;
+- baseline, variance amount and variance percentage are empty, and are never
+  filled with zero, so an empty cell cannot be mistaken for "no movement";
+- `reason` says how many prior runs were found, for example
+  `2 prior comparable run(s); 3 needed`;
+- they are never flagged, because there is nothing to flag against, and they
+  still count in the run totals (§6).
+
+New starters are the usual case, but not the only one: an employee who has
+returned after a long gap, or who moved pay frequency, falls here too.
+
+## 5. Likely causes
+
+Where the inputs show a reason for a movement, the row names it in `causes`
+(several are joined with `;`, in this fixed order):
+
+| Cause | Shown when |
+|---|---|
+| `statutory_payment` | Statutory pay (SSP, SMP, SPP) is paid in the current run and was in none of the baseline runs, or the reverse |
+| `tax_code_change` | The current tax code differs from the one on the employee's most recent baseline run |
+| `new_starter` | The employee is marked as a starter in the current run |
+
+A cause is *where known*. A flagged row with an empty `causes` cell is a
+movement nobody has explained yet; the report does not guess. A continuing
+statutory payment is not a cause: it is already in the baseline.
+
+Causes are shown for every row, flagged or not, and for not-comparable rows too.
