@@ -350,3 +350,116 @@ def employee_variance(
         causes=causes,
         reason="",
     )
+
+
+#: Names of the stored pay run totals each measure must tie to.
+STORED_KEYS: dict[Measure, str] = {
+    Measure.GROSS: "gross_earnings",
+    Measure.DEDUCTIONS: "total_deductions",
+    Measure.NET: "net_pay",
+}
+
+
+@dataclass(frozen=True)
+class MeasureTotals:
+    """Totals for one measure across the whole run."""
+
+    measure: Measure
+    current_total: Decimal
+    comparable_current: Decimal
+    comparable_baseline: Decimal
+    not_comparable_current: Decimal
+
+    @property
+    def variance(self) -> Decimal:
+        """Movement across the comparable employees only."""
+        return self.comparable_current - self.comparable_baseline
+
+
+@dataclass(frozen=True)
+class VarianceReport:
+    """The month-on-month variance report for one pay run."""
+
+    run_id: str
+    threshold_percent: Decimal
+    history_run_ids: tuple[str, ...]
+    employees: tuple[EmployeeVariance, ...]
+    totals: tuple[MeasureTotals, ...]
+
+    @property
+    def flagged_count(self) -> int:
+        return sum(1 for employee in self.employees if employee.flagged)
+
+    @property
+    def not_comparable_count(self) -> int:
+        return sum(1 for e in self.employees if e.status is Status.NOT_COMPARABLE)
+
+    def total(self, measure: Measure) -> MeasureTotals:
+        for item in self.totals:
+            if item.measure is measure:
+                return item
+        raise KeyError(f"no totals for {measure}")
+
+
+def tie_out_current(current: PayRun, stored_totals: Mapping[str, Any]) -> None:
+    """Raise unless the run's line totals equal the stored pay run totals, to the penny."""
+    problems: list[str] = []
+    for measure in MEASURES:
+        key = STORED_KEYS[measure]
+        if key not in stored_totals:
+            raise VarianceError(f"stored run has no {key}")
+        stored = _require_money(f"stored {key}", stored_totals[key])
+        actual = current.total(measure)
+        if stored != actual:
+            problems.append(
+                f"{CHECK_CODE} {key}: stored {stored} vs lines {actual} "
+                f"(difference {stored - actual})"
+            )
+    if problems:
+        raise VarianceTieOutError("; ".join(problems))
+
+
+def build_variance_report(
+    current: PayRun,
+    history: Iterable[PayRun],
+    *,
+    stored_totals: Mapping[str, Any],
+    threshold_percent: Any = DEFAULT_THRESHOLD_PERCENT,
+) -> VarianceReport:
+    """Build the variance report for ``current`` against its comparable history.
+
+    Every employee in the current run appears in the report, comparable or not, and
+    the current totals are checked against ``stored_totals`` before anything is
+    returned. ``stored_totals`` carries ``gross_earnings``, ``total_deductions`` and
+    ``net_pay`` as stored on the pay run.
+    """
+    threshold = require_threshold(threshold_percent)
+    tie_out_current(current, stored_totals)
+    comparable = comparable_history(current, history)
+
+    employees = tuple(
+        employee_variance(line, employee_baseline(line.employee_number, comparable), threshold)
+        for line in sorted(current.lines, key=lambda line: line.employee_number)
+    )
+
+    totals: list[MeasureTotals] = []
+    for measure in MEASURES:
+        rows = [e.measure(measure) for e in employees if e.status is Status.COMPARABLE]
+        others = [e.measure(measure) for e in employees if e.status is Status.NOT_COMPARABLE]
+        totals.append(
+            MeasureTotals(
+                measure=measure,
+                current_total=current.total(measure),
+                comparable_current=money(sum((r.current for r in rows), ZERO)),
+                comparable_baseline=money(sum((r.baseline or ZERO for r in rows), ZERO)),
+                not_comparable_current=money(sum((r.current for r in others), ZERO)),
+            )
+        )
+
+    return VarianceReport(
+        run_id=current.run_id,
+        threshold_percent=threshold,
+        history_run_ids=tuple(run.run_id for run in comparable),
+        employees=employees,
+        totals=tuple(totals),
+    )

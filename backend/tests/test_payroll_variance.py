@@ -24,7 +24,9 @@ from app.core.payroll_variance import (
     RunLine,
     Status,
     VarianceError,
+    VarianceReport,
     VarianceTieOutError,
+    build_variance_report,
     comparable_history,
     employee_baseline,
     employee_variance,
@@ -335,3 +337,86 @@ def test_three_prior_runs_is_comparable_and_flags_a_big_movement() -> None:
     assert result.flagged
     assert result.measure(Measure.GROSS).percent == Decimal("30.00")
     assert result.measure(Measure.NET).amount == Decimal("480.00")
+
+
+def _report(
+    current: PayRun,
+    history: list[PayRun],
+    threshold_percent: Decimal = DEFAULT_THRESHOLD_PERCENT,
+) -> VarianceReport:
+    return build_variance_report(
+        current, history, stored_totals=stored(current), threshold_percent=threshold_percent
+    )
+
+
+def test_every_current_employee_appears_in_the_report() -> None:
+    history = steady_history(("E1", "E2"))
+    current = make_run(
+        "R-08",
+        [
+            line("R-08", "E2", "2000.00", "400.00"),
+            line("R-08", "E1", "2000.00", "400.00"),
+            line("R-08", "E3", "1500.00", "250.00", new_starter=True),
+        ],
+    )
+    report = _report(current, history)
+    assert [e.employee_number for e in report.employees] == ["E1", "E2", "E3"]
+    assert report.not_comparable_count == 1
+    assert report.history_run_ids == ("R-07", "R-06", "R-05")
+
+
+def test_current_totals_tie_to_the_stored_run_totals() -> None:
+    current = make_run(
+        "R-08",
+        [
+            line("R-08", "E1", "2600.00", "520.00"),
+            line("R-08", "E3", "1500.00", "250.00", new_starter=True),
+        ],
+    )
+    report = _report(current, steady_history())
+    gross = report.total(Measure.GROSS)
+    assert gross.current_total == Decimal("4100.00")
+    assert gross.current_total == stored(current)["gross_earnings"]
+    assert gross.comparable_current + gross.not_comparable_current == gross.current_total
+
+
+def test_comparable_totals_carry_the_baseline_and_the_movement() -> None:
+    current = make_run("R-08", [line("R-08", "E1", "2600.00", "520.00")])
+    gross = _report(current, steady_history()).total(Measure.GROSS)
+    assert gross.comparable_baseline == Decimal("2000.00")
+    assert gross.variance == Decimal("600.00")
+
+
+def test_report_refuses_totals_that_do_not_tie() -> None:
+    current = make_run("R-08", [line("R-08", "E1", "2000.00", "400.00")])
+    bad = {**stored(current), "gross_earnings": Decimal("2000.01")}
+    with pytest.raises(VarianceTieOutError, match=CHECK_CODE) as error:
+        build_variance_report(current, steady_history(), stored_totals=bad)
+    assert "gross_earnings" in str(error.value)
+    assert "total_deductions" not in str(error.value)
+
+
+def test_report_refuses_stored_totals_with_a_missing_field() -> None:
+    current = make_run("R-08", [line("R-08", "E1", "2000.00", "400.00")])
+    with pytest.raises(VarianceError, match="no net_pay"):
+        build_variance_report(
+            current,
+            steady_history(),
+            stored_totals={"gross_earnings": "2000.00", "total_deductions": "400.00"},
+        )
+
+
+def test_threshold_is_configurable() -> None:
+    current = make_run("R-08", [line("R-08", "E1", "2190.00", "438.00")])
+    assert _report(current, steady_history()).flagged_count == 0
+    strict = _report(current, steady_history(), threshold_percent=Decimal("5"))
+    assert strict.flagged_count == 1
+    assert strict.threshold_percent == Decimal("5")
+
+
+def test_a_run_with_no_history_reports_everyone_as_not_comparable() -> None:
+    current = make_run("R-08", [line("R-08", "E1", "2000.00", "400.00")])
+    report = _report(current, [])
+    assert report.not_comparable_count == 1
+    assert report.total(Measure.NET).comparable_current == Decimal("0.00")
+    assert report.total(Measure.NET).current_total == Decimal("1600.00")
