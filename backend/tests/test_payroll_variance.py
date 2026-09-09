@@ -18,6 +18,7 @@ from app.core.payroll_variance import (
     BASELINE_RUNS,
     CHECK_CODE,
     DEFAULT_THRESHOLD_PERCENT,
+    EXPORT_COLUMNS,
     Cause,
     Measure,
     PayRun,
@@ -30,6 +31,8 @@ from app.core.payroll_variance import (
     comparable_history,
     employee_baseline,
     employee_variance,
+    export_csv,
+    export_rows,
     is_flagged,
     likely_causes,
     measure_variance,
@@ -420,3 +423,63 @@ def test_a_run_with_no_history_reports_everyone_as_not_comparable() -> None:
     assert report.not_comparable_count == 1
     assert report.total(Measure.NET).comparable_current == Decimal("0.00")
     assert report.total(Measure.NET).current_total == Decimal("1600.00")
+
+
+def _export_fixture() -> tuple[PayRun, list[PayRun]]:
+    current = make_run(
+        "R-08",
+        [
+            line("R-08", "E1", "2600.00", "520.00"),
+            line("R-08", "E3", "1500.00", "250.00", new_starter=True),
+        ],
+    )
+    return current, steady_history()
+
+
+def test_export_is_utf8_with_a_byte_order_mark() -> None:
+    current, history = _export_fixture()
+    data = export_csv(_report(current, history))
+    assert data.startswith(b"\xef\xbb\xbf")
+    data.decode("utf-8")
+
+
+def test_export_header_and_row_order() -> None:
+    current, history = _export_fixture()
+    text = export_csv(_report(current, history)).decode("utf-8-sig")
+    rows = list(csv.reader(io.StringIO(text)))
+    assert tuple(rows[0]) == EXPORT_COLUMNS
+    assert [r[0] for r in rows[1:]] == ["employee", "employee", "comparable_total", "total"]
+    assert [r[2] for r in rows[1:3]] == ["E1", "E3"]
+
+
+def test_export_quotes_every_field_and_ends_lines_with_lf() -> None:
+    current, history = _export_fixture()
+    text = export_csv(_report(current, history)).decode("utf-8-sig")
+    assert "\r" not in text
+    assert all(line.startswith('"') and line.endswith('"') for line in text.splitlines())
+
+
+def test_not_comparable_employee_has_empty_baseline_cells() -> None:
+    current, history = _export_fixture()
+    rows = {r["employee_number"]: r for r in export_rows(_report(current, history))}
+    starter = rows["E3"]
+    assert starter["status"] == "not_comparable"
+    assert starter["causes"] == "new_starter"
+    assert starter["gross_current"] == "1500.00"
+    assert starter["gross_baseline"] == "" and starter["gross_variance_pct"] == ""
+
+
+def test_export_total_row_equals_the_stored_totals() -> None:
+    current, history = _export_fixture()
+    total = export_rows(_report(current, history))[-1]
+    assert total["row_type"] == "total"
+    assert total["gross_current"] == f"{stored(current)['gross_earnings']:.2f}"
+    assert total["net_current"] == f"{stored(current)['net_pay']:.2f}"
+    assert total["gross_baseline"] == ""
+
+
+def test_export_money_is_two_places_without_separators() -> None:
+    current = make_run("R-08", [line("R-08", "E1", "12345.5", "1000")])
+    row = export_rows(_report(current, []))[0]
+    assert row["gross_current"] == "12345.50"
+    assert row["deductions_current"] == "1000.00"

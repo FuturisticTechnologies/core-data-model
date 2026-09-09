@@ -463,3 +463,124 @@ def build_variance_report(
         employees=employees,
         totals=tuple(totals),
     )
+
+
+_SHORT: dict[Measure, str] = {
+    Measure.GROSS: "gross",
+    Measure.DEDUCTIONS: "deductions",
+    Measure.NET: "net",
+}
+
+#: Export columns, in order. The names are the contract with the finance team.
+EXPORT_COLUMNS: tuple[str, ...] = (
+    "row_type",
+    "pay_run_id",
+    "employee_number",
+    "status",
+    "prior_runs",
+    "flagged",
+    "causes",
+    "reason",
+    *(
+        f"{_SHORT[m]}_{suffix}"
+        for m in MEASURES
+        for suffix in ("current", "baseline", "variance", "variance_pct")
+    ),
+)
+
+
+def _fixed(value: Decimal | None) -> str:
+    """Two-place text, empty for a figure that does not apply. Never a bare zero for none."""
+    return "" if value is None else f"{value.quantize(PENNY):.2f}"
+
+
+def export_rows(report: VarianceReport) -> list[dict[str, str]]:
+    """The export as rows: one per employee, a comparable subtotal, then the run total.
+
+    The ``total`` row carries the current figures for the whole run, so it equals
+    the stored pay run totals. The ``comparable_total`` row carries the baseline
+    and movement for the comparable employees only; the two differ by exactly the
+    not-comparable employees' pay.
+    """
+    rows: list[dict[str, str]] = []
+    for employee in report.employees:
+        row = dict.fromkeys(EXPORT_COLUMNS, "")
+        row.update(
+            row_type="employee",
+            pay_run_id=report.run_id,
+            employee_number=employee.employee_number,
+            status=str(employee.status),
+            prior_runs=str(employee.prior_runs),
+            flagged="yes" if employee.flagged else "no",
+            causes=";".join(str(c) for c in employee.causes),
+            reason=employee.reason,
+        )
+        for item in employee.measures:
+            short = _SHORT[item.measure]
+            row[f"{short}_current"] = _fixed(item.current)
+            row[f"{short}_baseline"] = _fixed(item.baseline)
+            row[f"{short}_variance"] = _fixed(item.amount)
+            row[f"{short}_variance_pct"] = _fixed(item.percent)
+        rows.append(row)
+
+    comparable = dict.fromkeys(EXPORT_COLUMNS, "")
+    comparable.update(row_type="comparable_total", pay_run_id=report.run_id)
+    total = dict.fromkeys(EXPORT_COLUMNS, "")
+    total.update(row_type="total", pay_run_id=report.run_id)
+    for totals in report.totals:
+        short = _SHORT[totals.measure]
+        comparable[f"{short}_current"] = _fixed(totals.comparable_current)
+        comparable[f"{short}_baseline"] = _fixed(totals.comparable_baseline)
+        comparable[f"{short}_variance"] = _fixed(totals.variance)
+        total[f"{short}_current"] = _fixed(totals.current_total)
+    rows.extend([comparable, total])
+    return rows
+
+
+def export_csv(report: VarianceReport) -> bytes:
+    """The export as UTF-8 with a byte-order mark, every field quoted, LF line ends.
+
+    The BOM is there so the file opens in Excel without character corruption.
+    """
+    buffer = io.StringIO()
+    writer = csv.DictWriter(
+        buffer,
+        fieldnames=EXPORT_COLUMNS,
+        quoting=csv.QUOTE_ALL,
+        lineterminator="\n",
+    )
+    writer.writeheader()
+    writer.writerows(export_rows(report))
+    return buffer.getvalue().encode("utf-8-sig")
+
+
+__all__ = [
+    "BASELINE_RUNS",
+    "CHECK_CODE",
+    "DEFAULT_THRESHOLD_PERCENT",
+    "EXPORT_COLUMNS",
+    "MEASURES",
+    "Cause",
+    "EmployeeVariance",
+    "Measure",
+    "MeasureTotals",
+    "MeasureVariance",
+    "PayRun",
+    "RunLine",
+    "Status",
+    "VarianceError",
+    "VarianceReport",
+    "VarianceTieOutError",
+    "build_variance_report",
+    "comparable_history",
+    "employee_baseline",
+    "employee_variance",
+    "export_csv",
+    "export_rows",
+    "is_flagged",
+    "likely_causes",
+    "measure_variance",
+    "require_threshold",
+    "tie_out_current",
+    "variance_percent",
+]
