@@ -28,6 +28,7 @@ from app.core.payroll_variance import (
     comparable_history,
     employee_baseline,
     is_flagged,
+    likely_causes,
     measure_variance,
     require_threshold,
     variance_percent,
@@ -248,3 +249,53 @@ def test_a_movement_well_over_the_threshold_is_flagged_either_way() -> None:
     assert is_flagged(Decimal("500.00"), Decimal("25.00"), Decimal("10"))
     assert is_flagged(Decimal("-500.00"), Decimal("-25.00"), Decimal("10"))
     assert not is_flagged(Decimal("20.00"), Decimal("1.00"), Decimal("10"))
+
+
+def test_no_cause_when_nothing_changed() -> None:
+    baseline = [line(rid, "E1", "2000.00", "400.00") for rid in ("R-07", "R-06", "R-05")]
+    assert likely_causes(line("R-08", "E1", "2000.00", "400.00"), baseline) == ()
+
+
+def test_statutory_payment_starting_is_a_cause() -> None:
+    baseline = [line(rid, "E1", "2000.00", "400.00") for rid in ("R-07", "R-06", "R-05")]
+    current = line("R-08", "E1", "2000.00", "400.00", statutory="450.00")
+    assert likely_causes(current, baseline) == (Cause.STATUTORY_PAYMENT,)
+
+
+def test_statutory_payment_stopping_is_a_cause() -> None:
+    baseline = [
+        line(rid, "E1", "2000.00", "400.00", statutory="450.00") for rid in ("R-07", "R-06")
+    ]
+    baseline.append(line("R-05", "E1", "2000.00", "400.00"))
+    assert likely_causes(line("R-08", "E1", "2000.00", "400.00"), baseline) == (
+        Cause.STATUTORY_PAYMENT,
+    )
+
+
+def test_continuing_statutory_payment_is_not_a_cause() -> None:
+    baseline = [
+        line(rid, "E1", "2000.00", "400.00", statutory="450.00") for rid in ("R-07", "R-06")
+    ]
+    current = line("R-08", "E1", "2000.00", "400.00", statutory="450.00")
+    assert likely_causes(current, baseline) == ()
+
+
+def test_tax_code_change_is_compared_with_the_latest_baseline_line() -> None:
+    baseline = [
+        line("R-07", "E1", "2000.00", "400.00", tax_code="1257L"),
+        line("R-06", "E1", "2000.00", "400.00", tax_code="BR"),
+    ]
+    assert likely_causes(line("R-08", "E1", "2000.00", "400.00", tax_code="1257L"), baseline) == ()
+    changed = line("R-08", "E1", "2000.00", "400.00", tax_code="1100L")
+    assert likely_causes(changed, baseline) == (Cause.TAX_CODE_CHANGE,)
+
+
+def test_new_starter_is_a_cause_even_with_no_baseline() -> None:
+    current = line("R-08", "E9", "1500.00", "250.00", new_starter=True)
+    assert likely_causes(current, []) == (Cause.NEW_STARTER,)
+
+
+def test_causes_come_in_a_fixed_order() -> None:
+    baseline = [line("R-07", "E1", "2000.00", "400.00")]
+    current = line("R-08", "E1", "2000.00", "400.00", tax_code="BR", statutory="10.00")
+    assert likely_causes(current, baseline) == (Cause.STATUTORY_PAYMENT, Cause.TAX_CODE_CHANGE)

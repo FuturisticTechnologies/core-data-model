@@ -271,3 +271,22 @@ def measure_variance(
         percent=percent,
         flagged=is_flagged(amount, percent, threshold_percent),
     )
+
+
+def likely_causes(current: RunLine, baseline_lines: Sequence[RunLine]) -> tuple[Cause, ...]:
+    """Causes the inputs show for a movement, in a fixed order.
+
+    ``baseline_lines`` is newest first. A statutory payment counts as a cause when
+    it started or stopped: paid now and never in the baseline, or the reverse. A tax
+    code change is compared with the employee's most recent baseline line.
+    """
+    causes: list[Cause] = []
+    if baseline_lines:
+        had_statutory = any(line.statutory_pay > ZERO for line in baseline_lines)
+        if (current.statutory_pay > ZERO) != had_statutory:
+            causes.append(Cause.STATUTORY_PAYMENT)
+        if current.tax_code != baseline_lines[0].tax_code:
+            causes.append(Cause.TAX_CODE_CHANGE)
+    if current.new_starter:
+        causes.append(Cause.NEW_STARTER)
+    return tuple(causes)
