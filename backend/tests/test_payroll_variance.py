@@ -489,3 +489,69 @@ def test_flag_threshold_is_inclusive() -> None:
     """A movement of exactly the threshold is flagged: the ticket says "reaches"."""
     assert is_flagged(Decimal("200.00"), Decimal("10.00"), Decimal("10.00"))
     assert not is_flagged(Decimal("199.98"), Decimal("9.99"), Decimal("10.00"))
+
+
+ROOT = Path(__file__).resolve().parents[2]
+COLUMNS_FILE = ROOT / "docs" / "handbook" / "payroll-variance-columns.csv"
+EXAMPLE_FILE = ROOT / "docs" / "handbook" / "payroll-variance-example.csv"
+
+
+def example_report() -> VarianceReport:
+    """Five employees on monthly run R-08: steady, statutory pay, tax code, two not comparable."""
+    history_spec = {
+        "R-05": {
+            "E001": ("2490.00", "448.00"),
+            "E002": ("2200.00", "380.00"),
+            "E003": ("1800.00", "320.00"),
+        },
+        "R-06": {
+            "E001": ("2500.00", "450.00"),
+            "E002": ("2200.00", "380.00"),
+            "E003": ("1800.00", "320.00"),
+            "E005": ("1600.00", "270.00"),
+        },
+        "R-07": {
+            "E001": ("2510.00", "452.00"),
+            "E002": ("2200.00", "380.00"),
+            "E003": ("1800.00", "320.00"),
+            "E005": ("1600.00", "270.00"),
+        },
+    }
+    history = [
+        make_run(rid, [line(rid, e, g, d) for e, (g, d) in rows.items()])
+        for rid, rows in history_spec.items()
+    ]
+    current = make_run(
+        "R-08",
+        [
+            line("R-08", "E001", "2500.00", "450.00"),
+            line("R-08", "E002", "3050.00", "560.00", statutory="850.00"),
+            line("R-08", "E003", "1800.00", "410.00", tax_code="BR"),
+            line("R-08", "E004", "1950.00", "340.00", new_starter=True),
+            line("R-08", "E005", "1600.00", "270.00"),
+        ],
+    )
+    return build_variance_report(current, history, stored_totals=stored(current))
+
+
+def test_columns_file_matches_the_export_columns() -> None:
+    with COLUMNS_FILE.open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert [r["column"] for r in rows] == list(EXPORT_COLUMNS)
+    assert [int(r["position"]) for r in rows] == list(range(1, len(EXPORT_COLUMNS) + 1))
+
+
+def test_worked_example_is_what_the_report_produces() -> None:
+    text = EXAMPLE_FILE.read_bytes().decode("utf-8-sig")
+    expected = "\n".join(text.splitlines()) + "\n"
+    assert export_csv(example_report()).decode("utf-8-sig") == expected
+
+
+def test_worked_example_shows_each_kind_of_row() -> None:
+    by_employee = {e.employee_number: e for e in example_report().employees}
+    assert not by_employee["E001"].flagged
+    assert by_employee["E002"].flagged
+    assert by_employee["E002"].causes == (Cause.STATUTORY_PAYMENT,)
+    assert by_employee["E003"].causes == (Cause.TAX_CODE_CHANGE,)
+    assert by_employee["E004"].status is Status.NOT_COMPARABLE
+    assert by_employee["E005"].reason == "2 prior comparable run(s); 3 needed"
