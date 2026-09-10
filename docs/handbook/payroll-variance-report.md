@@ -94,3 +94,68 @@ movement nobody has explained yet; the report does not guess. A continuing
 statutory payment is not a cause: it is already in the baseline.
 
 Causes are shown for every row, flagged or not, and for not-comparable rows too.
+
+## 6. Tie-out to the stored run totals
+
+The report refuses to build unless the current run's line totals equal the stored
+pay run totals, to the penny:
+
+| Line total | Stored on the pay run |
+|---|---|
+| `gross_pay` | `pay_runs.gross_earnings` |
+| `total_deductions` | `pay_runs.total_deductions` |
+| `net_pay` | `pay_runs.net_pay` |
+
+A disagreement raises `VarianceTieOutError` naming each column and both values,
+with check code `PR-VAR-01`. A variance report built on lines that do not add to
+the run would send payroll looking for movements that are really a defect.
+
+The run totals include the not-comparable employees. For every measure:
+
+> comparable current + not-comparable current = run total = stored total
+
+so the variance shown for the comparable employees can always be traced back to
+the stored figure.
+
+## 7. Export
+
+The export is a CSV for the client's finance team, and follows the formatting
+rules of the [pay run reconciliation export](./reconciliation-export.md) §6.
+
+| Rule | Value |
+|---|---|
+| Encoding | UTF-8 **with a byte-order mark**, so it opens correctly in Excel |
+| Quoting | Every field quoted |
+| Money and percentages | Two decimal places, no thousands separator, no symbol |
+| Empty cells | Empty string, never `0`; an empty cell means "does not apply" |
+| Line terminator | LF |
+
+Rows, in order:
+
+1. `employee` - one per employee, ordered by employee number;
+2. `comparable_total` - current, baseline and variance for the comparable
+   employees only;
+3. `total` - the current figures for the whole run, equal to the stored totals.
+
+The `total` row carries no baseline or variance: across a mix of comparable and
+not-comparable employees there is no single baseline to compare with.
+
+## 8. Known gaps
+
+1. **Pay frequency is the only comparability test.** Two monthly runs are
+   comparable even if one is a bonus run. Tagging run types is a follow-up.
+2. **Statutory pay is passed in, not read.** The report takes each line's
+   statutory pay as an input. Until the M8 payment tables exist as models, the
+   caller supplies it from the statutory payment records.
+3. **The starter flag is passed in.** It is derived by the caller from the
+   employment start date against the pay period; the report does not read
+   `employees`.
+4. **No cost-centre cut.** The ticket does not ask for one; SNOV-448 covers
+   cost-centre filtering for the dashboard.
+
+## 9. Acceptance
+
+- Variance totals tie back to the stored pay run totals, and a run that does not
+  tie produces no report.
+- An employee with fewer than three prior runs appears as `not_comparable`.
+- The export opens in Excel with no character corruption.
