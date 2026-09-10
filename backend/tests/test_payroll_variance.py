@@ -483,3 +483,9 @@ def test_export_money_is_two_places_without_separators() -> None:
     row = export_rows(_report(current, []))[0]
     assert row["gross_current"] == "12345.50"
     assert row["deductions_current"] == "1000.00"
+
+
+def test_flag_threshold_is_inclusive() -> None:
+    """A movement of exactly the threshold is flagged: the ticket says "reaches"."""
+    assert is_flagged(Decimal("200.00"), Decimal("10.00"), Decimal("10.00"))
+    assert not is_flagged(Decimal("199.98"), Decimal("9.99"), Decimal("10.00"))

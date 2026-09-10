@@ -239,14 +239,14 @@ def variance_percent(amount: Decimal, baseline: Decimal) -> Decimal | None:
 
 
 def is_flagged(amount: Decimal, percent: Decimal | None, threshold: Decimal) -> bool:
-    """A movement is flagged when it exceeds the threshold.
+    """A movement is flagged when it reaches the threshold.
 
     With a zero baseline there is no percentage to compare, so any non-zero amount
     is flagged: pay that appears from nothing is exactly what payroll wants to see.
     """
     if percent is None:
         return amount != ZERO
-    return abs(percent) > threshold
+    return abs(percent) >= threshold
 
 
 def measure_variance(
