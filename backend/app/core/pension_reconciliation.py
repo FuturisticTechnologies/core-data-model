@@ -172,3 +172,29 @@ class ScheduleTotals:
 
     employee_total: Decimal
     employer_total: Decimal
+
+
+def check_schedule_totals(lines: Iterable[ScheduleLine], control: ScheduleTotals) -> None:
+    """Raise unless the schedule's control totals equal the sum of its lines.
+
+    A provider schedule that does not add up cannot be used as the other side of a
+    reconciliation: any difference found against it could be the schedule's own.
+    """
+    employee = ZERO
+    employer = ZERO
+    for line in lines:
+        employee += line.employee_amount
+        employer += line.employer_amount
+    problems: list[str] = []
+    pairs = (
+        ("employee", employee, _amount("schedule employee_total", control.employee_total)),
+        ("employer", employer, _amount("schedule employer_total", control.employer_total)),
+    )
+    for name, summed, stated in pairs:
+        if money(summed) != stated:
+            problems.append(
+                f"{CHECK_SCHEDULE} {name}: schedule lines {money(summed)} vs control {stated} "
+                f"(difference {money(summed) - stated})"
+            )
+    if problems:
+        raise ScheduleTotalsError("; ".join(problems))

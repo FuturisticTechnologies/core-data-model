@@ -25,6 +25,7 @@ from app.core.pension_reconciliation import (
     ScheduleTotals,
     ScheduleTotalsError,
     UnexplainedDifferenceError,
+    check_schedule_totals,
 )
 
 RUN = "PR-2026-08"
@@ -88,3 +89,22 @@ def test_explanations_are_signed_and_must_account_for_something() -> None:
 def test_unknown_cause_is_refused() -> None:
     with pytest.raises(PensionReconciliationError, match="unknown cause"):
         Explanation(RUN, "W1", "rounding", Decimal("1"), Decimal("0"))  # type: ignore[arg-type]
+
+
+def test_schedule_that_adds_up_passes() -> None:
+    lines = [sched("W1", "50.00", "75.00"), sched("W2", "25.50", "38.25")]
+    check_schedule_totals(lines, ScheduleTotals(Decimal("75.50"), Decimal("113.25")))
+
+
+def test_schedule_that_does_not_add_up_is_refused() -> None:
+    lines = [sched("W1", "50.00", "75.00"), sched("W2", "25.50", "38.25")]
+    with pytest.raises(ScheduleTotalsError, match=CHECK_SCHEDULE) as error:
+        check_schedule_totals(lines, ScheduleTotals(Decimal("75.00"), Decimal("113.25")))
+    assert "employee" in str(error.value)
+    assert "employer" not in str(error.value)
+
+
+def test_both_schedule_totals_are_reported() -> None:
+    with pytest.raises(ScheduleTotalsError) as error:
+        check_schedule_totals([sched("W1")], ScheduleTotals(Decimal("1.00"), Decimal("1.00")))
+    assert "employee" in str(error.value) and "employer" in str(error.value)
