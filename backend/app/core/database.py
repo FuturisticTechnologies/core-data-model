@@ -88,7 +88,8 @@ async def clear_tenant_context(session: AsyncSession) -> None:
         await session.execute(
             text("SELECT set_config('app.is_superuser', 'false', true)")
         )
-    except SQLAlchemyError:
+    except (SQLAlchemyError, OSError):
+        # asyncpg raises a bare OSError when the connection cannot be opened.
         return
 
 
