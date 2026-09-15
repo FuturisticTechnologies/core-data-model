@@ -308,8 +308,9 @@ npm test -- --watch=false --browsers=ChromeHeadless    # non-blocking in CI; nee
 npm run build -- --configuration production           # blocking
 ```
 
-There is no lint target yet: `npm run lint` (and `make frontend-lint` /
-`make lint`) fails with `Cannot find "lint" target for the specified project`.
+No frontend linter is configured (there is no ESLint), so there is no
+`npm run lint`. `make frontend-lint` only says so, and `make lint` runs the
+backend lint: ruff, then mypy non-blocking as in CI.
 
 **Security scans** - `ci-security.yml`, report-only:
 

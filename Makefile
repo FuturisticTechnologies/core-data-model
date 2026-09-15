@@ -35,8 +35,8 @@ backend-sh: ## Shell into the backend container
 backend-test: ## Run backend tests inside the container
 	docker compose exec backend pytest -q
 
-backend-lint: ## Ruff + mypy
-	docker compose exec backend sh -c "ruff check app tests && mypy app"
+backend-lint: ## Ruff, then mypy (non-blocking, as in CI)
+	docker compose exec backend sh -c "ruff check app tests && (mypy app || true)"
 
 migrate: ## Apply database migrations
 	docker compose exec backend alembic upgrade head
@@ -51,8 +51,8 @@ frontend-sh: ## Shell into the frontend container
 frontend-test: ## Run frontend unit tests
 	docker compose exec frontend npm test -- --watch=false --browsers=ChromeHeadlessNoSandbox
 
-frontend-lint: ## Angular ESLint
-	docker compose exec frontend npm run lint
+frontend-lint: ## No frontend linter is configured yet
+	@echo "No frontend linter is configured; CI runs the unit tests and a production build."
 
 # ---------- Aggregate ----------
 lint: backend-lint frontend-lint ## Lint everything
