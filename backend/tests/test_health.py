@@ -1,6 +1,8 @@
 """Liveness + meta endpoint smoke tests."""
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 from app.core import database
 from app.core.openapi import OPENAPI_TAGS, SERVICE_TITLE
@@ -109,3 +111,36 @@ def test_ready_probe_reports_503_when_database_is_unreachable(
     response = client.get("/api/v1/health/ready")
     assert response.status_code == 503
     assert response.json() == {"status": "not_ready", "database": "unavailable"}
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        OperationalError("SELECT 1", {}, Exception("server closed the connection")),
+        # asyncpg raises a bare OSError when nothing is listening on the port.
+        ConnectionRefusedError("connection refused"),
+    ],
+    ids=["driver-error", "connection-refused"],
+)
+async def test_startup_survives_an_unreachable_database(
+    monkeypatch: pytest.MonkeyPatch,
+    failure: Exception,
+) -> None:
+    """The app must still boot (liveness OK, readiness 503) when the database
+    is down, so the seed gives up with a warning instead of raising."""
+
+    def unreachable(*_args: object, **_kwargs: object) -> None:
+        raise failure
+
+    warnings: list[str] = []
+    monkeypatch.setattr(database, "is_sqlite", False)
+    monkeypatch.setattr(database, "AsyncSessionLocal", unreachable)
+    monkeypatch.setattr(
+        database,
+        "log",
+        SimpleNamespace(warning=lambda event, **_kwargs: warnings.append(event)),
+    )
+
+    await database.init_local_database()
+
+    assert warnings == ["database.init_skipped"]

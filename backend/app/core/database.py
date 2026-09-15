@@ -13,10 +13,12 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from app.core.config import get_settings
+from app.core.logging import get_logger
 from app.models import Base
 from app.models.user import User
 
 settings = get_settings()
+log = get_logger(__name__)
 
 is_sqlite = settings.database_url.startswith("sqlite")
 
@@ -204,10 +206,11 @@ async def init_local_database() -> None:
                 )
 
             await session.commit()
-    except SQLAlchemyError:
+    except (SQLAlchemyError, OSError) as exc:
+        # asyncpg raises a bare OSError when nothing is listening on the port.
         # Liveness can still pass when a native dev database is not running;
         # readiness remains the source of truth for DB availability.
-        return
+        log.warning("database.init_skipped", error=str(exc))
 
 
 async def _migrate_sqlite_m2(connection) -> None:  # type: ignore[no-untyped-def]
