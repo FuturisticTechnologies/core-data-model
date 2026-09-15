@@ -110,10 +110,10 @@ matter:
 | `POSTGRES_PORT`, `REDIS_PORT`, `BACKEND_PORT`, `FRONTEND_PORT` | `5432`, `6379`, `8000`, `4200` | Host ports Compose publishes (root `.env` only) |
 | `HMRC_CLIENT_ID` / `HMRC_CLIENT_SECRET` | Empty | Not needed locally. Real credentials come from the vault - never put them in `.env` |
 
-The frontend has no env file. The API URL used by `npm start` is set in
+The frontend has no env file and reads no environment variables. The API URL
+used by `npm start` is set in
 `frontend/src/environments/environment.development.ts`
-(`http://127.0.0.1:8000/api/v1`); `FRONTEND_API_BASE_URL` is passed to the
-container but the Angular app does not read it.
+(`http://127.0.0.1:8000/api/v1`).
 
 ### 4. Run Locally
 
