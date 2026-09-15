@@ -110,10 +110,10 @@ matter:
 | `POSTGRES_PORT`, `REDIS_PORT`, `BACKEND_PORT`, `FRONTEND_PORT` | `5432`, `6379`, `8000`, `4200` | Host ports Compose publishes (root `.env` only) |
 | `HMRC_CLIENT_ID` / `HMRC_CLIENT_SECRET` | Empty | Not needed locally. Real credentials come from the vault - never put them in `.env` |
 
-The frontend has no env file. The API URL used by `npm start` is set in
+The frontend has no env file and reads no environment variables. The API URL
+used by `npm start` is set in
 `frontend/src/environments/environment.development.ts`
-(`http://127.0.0.1:8000/api/v1`); `FRONTEND_API_BASE_URL` is passed to the
-container but the Angular app does not read it.
+(`http://127.0.0.1:8000/api/v1`).
 
 ### 4. Run Locally
 
@@ -308,8 +308,9 @@ npm test -- --watch=false --browsers=ChromeHeadless    # non-blocking in CI; nee
 npm run build -- --configuration production           # blocking
 ```
 
-There is no lint target yet: `npm run lint` (and `make frontend-lint` /
-`make lint`) fails with `Cannot find "lint" target for the specified project`.
+No frontend linter is configured (there is no ESLint), so there is no
+`npm run lint`. `make frontend-lint` only says so, and `make lint` runs the
+backend lint: ruff, then mypy non-blocking as in CI.
 
 **Security scans** - `ci-security.yml`, report-only:
 
@@ -343,9 +344,11 @@ npm audit --audit-level=high           # from frontend/
   Allow local scripts once with
   `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, or skip activation and
   run `.venv\Scripts\python.exe -m uvicorn app.main:app --reload`.
-- **The native backend exits at startup with `ConnectionRefusedError`.** It
-  cannot reach the Postgres in `backend/.env` and does not fall back to
-  anything. Start `docker compose up -d postgres`, or switch to the SQLite URLs.
+- **`/api/v1/health/ready` returns 503 and the backend logs
+  `database.init_skipped`.** It cannot reach the Postgres in `backend/.env`. It
+  still starts and `/api/v1/health` answers, but it does not fall back to
+  anything and skips the seed. Start `docker compose up -d postgres`, or switch
+  to the SQLite URLs, then restart the backend.
 - **API calls return 401.** Tenant, employee, contract and framework endpoints
   need the bearer token from `/api/v1/auth/login` (see [Verify](#6-verify)). If
   the admin login itself returns 401 on Postgres, the backend started before the
