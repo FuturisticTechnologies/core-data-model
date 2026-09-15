@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -45,8 +45,8 @@ async def _tenant_for_request(
 @router.get("", response_model=list[EmployeeRead])
 async def list_employees(
     access: AccessContext = Depends(require_permission("employees:read")),
-    limit: int = 100,
-    offset: int = 0,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     tenant_id: UUID | None = None,
 ) -> list[EmployeeRead]:
     db = access.db

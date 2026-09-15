@@ -3,7 +3,14 @@ from __future__ import annotations
 
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
+
+_LIST_ENDPOINTS = [
+    "/api/v1/employees",
+    "/api/v1/employment-contracts",
+    "/api/v1/tenants",
+]
 
 
 def _tenant_payload() -> dict[str, object]:
@@ -174,3 +181,26 @@ def test_employment_contract_rejects_overlap_and_second_primary(
         headers=auth_headers,
     )
     assert second_primary.status_code == 409
+
+
+@pytest.mark.parametrize("path", _LIST_ENDPOINTS)
+@pytest.mark.parametrize("query", ["limit=0", "limit=-1", "limit=501", "offset=-1"])
+def test_list_endpoints_reject_out_of_range_paging(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    path: str,
+    query: str,
+) -> None:
+    response = client.get(f"{path}?{query}", headers=auth_headers)
+    assert response.status_code == 422, response.text
+
+
+@pytest.mark.parametrize("path", _LIST_ENDPOINTS)
+def test_list_endpoints_accept_paging_at_the_bounds(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    path: str,
+) -> None:
+    for query in ("limit=1", "limit=500&offset=0"):
+        response = client.get(f"{path}?{query}", headers=auth_headers)
+        assert response.status_code == 200, (query, response.text)
