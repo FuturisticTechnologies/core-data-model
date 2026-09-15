@@ -343,9 +343,11 @@ npm audit --audit-level=high           # from frontend/
   Allow local scripts once with
   `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, or skip activation and
   run `.venv\Scripts\python.exe -m uvicorn app.main:app --reload`.
-- **The native backend exits at startup with `ConnectionRefusedError`.** It
-  cannot reach the Postgres in `backend/.env` and does not fall back to
-  anything. Start `docker compose up -d postgres`, or switch to the SQLite URLs.
+- **`/api/v1/health/ready` returns 503 and the backend logs
+  `database.init_skipped`.** It cannot reach the Postgres in `backend/.env`. It
+  still starts and `/api/v1/health` answers, but it does not fall back to
+  anything and skips the seed. Start `docker compose up -d postgres`, or switch
+  to the SQLite URLs, then restart the backend.
 - **API calls return 401.** Tenant, employee, contract and framework endpoints
   need the bearer token from `/api/v1/auth/login` (see [Verify](#6-verify)). If
   the admin login itself returns 401 on Postgres, the backend started before the
