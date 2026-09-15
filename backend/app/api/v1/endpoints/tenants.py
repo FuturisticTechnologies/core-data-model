@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -21,8 +21,8 @@ router = APIRouter()
 @router.get("", response_model=list[TenantRead])
 async def list_tenants(
     access: AccessContext = Depends(require_permission("tenants:manage")),
-    limit: int = 100,
-    offset: int = 0,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
 ) -> list[TenantRead]:
     stmt = select(Tenant).order_by(Tenant.created_at.desc()).limit(limit).offset(offset)
     result = await access.db.execute(stmt)
