@@ -26,6 +26,7 @@ from app.core.pension_reconciliation import (
     ScheduleTotalsError,
     UnexplainedDifferenceError,
     check_schedule_totals,
+    reconcile_worker,
 )
 
 RUN = "PR-2026-08"
@@ -108,3 +109,84 @@ def test_both_schedule_totals_are_reported() -> None:
     with pytest.raises(ScheduleTotalsError) as error:
         check_schedule_totals([sched("W1")], ScheduleTotals(Decimal("1.00"), Decimal("1.00")))
     assert "employee" in str(error.value) and "employer" in str(error.value)
+
+
+def test_a_worker_who_agrees_with_the_schedule_is_matched() -> None:
+    result = reconcile_worker("W1", calc("W1"), sched("W1"), [])
+    assert result.status == "matched"
+    assert result.difference_employee == Decimal("0.00")
+    assert result.causes == ()
+
+
+def test_difference_is_platform_minus_provider() -> None:
+    result = reconcile_worker("W1", calc("W1", "50.00", "75.00"), sched("W1", "47.00", "70.50"), [])
+    assert result.difference_employee == Decimal("3.00")
+    assert result.difference_employer == Decimal("4.50")
+
+
+def test_a_worker_missing_from_the_schedule_counts_as_zero_there() -> None:
+    result = reconcile_worker(
+        "W1", calc("W1"), None, [expl("W1", Cause.LATE_JOINER, "50.00", "75.00")]
+    )
+    assert result.schedule_employee == Decimal("0.00")
+    assert result.status == "explained"
+    assert result.unexplained_employee == Decimal("0.00")
+
+
+def test_a_worker_only_in_the_schedule_has_no_outcome() -> None:
+    result = reconcile_worker(
+        "W9",
+        None,
+        sched("W9", "10.00", "15.00"),
+        [expl("W9", Cause.PROVIDER_ADJUSTMENT, "-10.00", "-15.00")],
+    )
+    assert result.outcome is None
+    assert result.calculated_employee == Decimal("0.00")
+    assert result.difference_employee == Decimal("-10.00")
+    assert result.unexplained_employee == Decimal("0.00")
+
+
+def test_explanations_for_the_same_cause_are_summed() -> None:
+    result = reconcile_worker(
+        "W1",
+        calc("W1", "50.00", "75.00"),
+        sched("W1", "20.00", "30.00"),
+        [
+            expl("W1", Cause.BACKDATED_CORRECTION, "10.00", "15.00"),
+            expl("W1", Cause.BACKDATED_CORRECTION, "20.00", "30.00"),
+        ],
+    )
+    assert len(result.causes) == 1
+    assert result.causes[0].employee_amount == Decimal("30.00")
+    assert result.unexplained_employee == Decimal("0.00")
+
+
+def test_a_partly_explained_difference_leaves_a_remainder() -> None:
+    result = reconcile_worker(
+        "W1",
+        calc("W1", "50.00", "75.00"),
+        sched("W1", "0", "0"),
+        [expl("W1", Cause.LATE_JOINER, "30.00", "75.00")],
+    )
+    assert result.unexplained_employee == Decimal("20.00")
+    assert result.unexplained_employer == Decimal("0.00")
+
+
+def test_an_explanation_that_overshoots_leaves_a_negative_remainder() -> None:
+    result = reconcile_worker(
+        "W1", calc("W1"), sched("W1"), [expl("W1", Cause.LEAVER, "5.00", "0.00")]
+    )
+    assert result.unexplained_employee == Decimal("-5.00")
+
+
+def test_two_causes_are_listed_in_a_fixed_order() -> None:
+    result = reconcile_worker(
+        "W1",
+        calc("W1", "50.00", "75.00"),
+        sched("W1", "0", "0"),
+        [
+            expl("W1", Cause.OPT_OUT_REFUND, "20.00", "30.00"),
+            expl("W1", Cause.LATE_JOINER, "30.00", "45.00"),
+        ],
+    )
+    assert [c.cause for c in result.causes] == [Cause.LATE_JOINER, Cause.OPT_OUT_REFUND]

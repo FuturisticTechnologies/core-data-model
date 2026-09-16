@@ -36,3 +36,36 @@ tolerance: the comparison is to the penny, because a rounding allowance is where
 a real error would hide.
 
 The run difference is the sum of the worker differences.
+
+## 3. Causes
+
+A difference is explained by one or more recorded causes. Each explanation carries
+an employee and an employer amount, signed like the difference.
+
+| Cause | Typical case | Usual sign |
+|---|---|---|
+| `late_joiner` | Worker was enrolled after the schedule cut-off, so the platform calculated contributions the provider has not received yet | Positive |
+| `opt_out_refund` | Worker opted out within the opt-out period and was refunded, so the schedule excludes what the platform calculated | Positive |
+| `leaver` | Worker left, and the schedule still carries a contribution the platform no longer calculates | Negative |
+| `backdated_correction` | A correction for an earlier period is in this schedule (or in this run) and not in the other | Either |
+| `provider_adjustment` | The provider changed an amount for its own reasons, for example a rounding or a re-allocation | Either |
+
+Several explanations for one worker are allowed, including several of the same
+cause; they are summed per cause.
+
+## 4. Every difference has a cause
+
+The explanations for a worker must **add up to the difference exactly**, for the
+employee and the employer amounts separately.
+
+- A difference with no explanation, or only part of one, is refused.
+- An explanation that overshoots the difference is refused too: a cause that
+  accounts for more than the difference means the record is wrong.
+- All unexplained workers are listed in one error (check code `PEN-REC-03`), so
+  the reconciliation is fixed in one pass rather than one worker at a time.
+- There is **no catch-all cause**. If none of the causes above fits, the list is
+  extended in code and agreed with finance; it is not papered over with "other".
+
+No report is produced for a run with an unexplained difference. A report that
+shows an unexplained gap is a report someone has to chase, and the point of this
+one is that nobody has to.

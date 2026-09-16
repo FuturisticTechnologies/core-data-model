@@ -198,3 +198,82 @@ def check_schedule_totals(lines: Iterable[ScheduleLine], control: ScheduleTotals
             )
     if problems:
         raise ScheduleTotalsError("; ".join(problems))
+
+
+@dataclass(frozen=True)
+class CauseAmount:
+    """One cause's share of a worker's difference."""
+
+    cause: Cause
+    employee_amount: Decimal
+    employer_amount: Decimal
+
+
+@dataclass(frozen=True)
+class WorkerReconciliation:
+    """One worker's row: calculated, scheduled, the difference and its causes."""
+
+    worker_id: str
+    outcome: Outcome | None
+    calculated_employee: Decimal
+    calculated_employer: Decimal
+    schedule_employee: Decimal
+    schedule_employer: Decimal
+    causes: tuple[CauseAmount, ...]
+    unexplained_employee: Decimal
+    unexplained_employer: Decimal
+
+    @property
+    def difference_employee(self) -> Decimal:
+        return self.calculated_employee - self.schedule_employee
+
+    @property
+    def difference_employer(self) -> Decimal:
+        return self.calculated_employer - self.schedule_employer
+
+    @property
+    def status(self) -> str:
+        """``matched`` when platform and schedule agree, else ``explained``."""
+        if not self.causes:
+            return "matched"
+        return "explained"
+
+
+def reconcile_worker(
+    worker_id: str,
+    calculated: CalculatedContribution | None,
+    schedule: ScheduleLine | None,
+    explanations: Sequence[Explanation],
+) -> WorkerReconciliation:
+    """Compare one worker's calculated and scheduled amounts and apply their explanations.
+
+    A worker missing from one side counts as zero on that side: a worker the platform
+    calculated but the provider never received, or the reverse, is a difference like
+    any other and needs a cause. Several explanations for one cause are summed.
+    """
+    calc_employee = calculated.employee_amount if calculated else ZERO
+    calc_employer = calculated.employer_amount if calculated else ZERO
+    sched_employee = schedule.employee_amount if schedule else ZERO
+    sched_employer = schedule.employer_amount if schedule else ZERO
+
+    by_cause: dict[Cause, list[Decimal]] = defaultdict(lambda: [ZERO, ZERO])
+    for explanation in explanations:
+        by_cause[explanation.cause][0] += explanation.employee_amount
+        by_cause[explanation.cause][1] += explanation.employer_amount
+    causes = tuple(
+        CauseAmount(cause, money(amounts[0]), money(amounts[1]))
+        for cause, amounts in sorted(by_cause.items(), key=lambda item: item[0].value)
+    )
+    explained_employee = money(sum((c.employee_amount for c in causes), ZERO))
+    explained_employer = money(sum((c.employer_amount for c in causes), ZERO))
+    return WorkerReconciliation(
+        worker_id=worker_id,
+        outcome=calculated.outcome if calculated else None,
+        calculated_employee=calc_employee,
+        calculated_employer=calc_employer,
+        schedule_employee=sched_employee,
+        schedule_employer=sched_employer,
+        causes=causes,
+        unexplained_employee=(calc_employee - sched_employee) - explained_employee,
+        unexplained_employer=(calc_employer - sched_employer) - explained_employer,
+    )
