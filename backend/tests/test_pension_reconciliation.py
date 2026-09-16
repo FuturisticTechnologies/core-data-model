@@ -21,10 +21,12 @@ from app.core.pension_reconciliation import (
     Outcome,
     PensionReconciliationError,
     PensionTieOutError,
+    RunReconciliation,
     ScheduleLine,
     ScheduleTotals,
     ScheduleTotalsError,
     UnexplainedDifferenceError,
+    build_reconciliation,
     check_schedule_totals,
     reconcile_worker,
 )
@@ -190,3 +192,180 @@ def test_two_causes_are_listed_in_a_fixed_order() -> None:
         ],
     )
     assert [c.cause for c in result.causes] == [Cause.LATE_JOINER, Cause.OPT_OUT_REFUND]
+
+
+def scenario() -> tuple[list[CalculatedContribution], list[ScheduleLine], list[Explanation]]:
+    """Six workers: one matched, three explained differences, two not eligible."""
+    calculated = [
+        calc("W001", "50.00", "75.00"),
+        calc("W002", "60.00", "90.00"),
+        calc("W003", "40.00", "60.00"),
+        calc("W004", "0.00", "0.00", Outcome.NON_ELIGIBLE_JOBHOLDER),
+        calc("W005", "0.00", "0.00", Outcome.ENTITLED_WORKER),
+        calc("W006", "45.00", "67.50"),
+    ]
+    schedule = [
+        sched("W001", "50.00", "75.00"),
+        sched("W004", "0.00", "0.00"),
+        sched("W005", "0.00", "0.00"),
+        sched("W006", "47.00", "70.50"),
+    ]
+    explanations = [
+        expl("W002", Cause.LATE_JOINER, "60.00", "90.00"),
+        expl("W003", Cause.OPT_OUT_REFUND, "40.00", "60.00"),
+        expl("W006", Cause.BACKDATED_CORRECTION, "-2.00", "-3.00"),
+    ]
+    return calculated, schedule, explanations
+
+
+def stored_for(calculated: list[CalculatedContribution]) -> dict[str, Decimal]:
+    return {
+        "employee_pension_total": sum((c.employee_amount for c in calculated), Decimal("0.00")),
+        "employer_pension_total": sum((c.employer_amount for c in calculated), Decimal("0.00")),
+    }
+
+
+def control_for(schedule: list[ScheduleLine]) -> ScheduleTotals:
+    return ScheduleTotals(
+        sum((s.employee_amount for s in schedule), Decimal("0.00")),
+        sum((s.employer_amount for s in schedule), Decimal("0.00")),
+    )
+
+
+def build(
+    calculated: list[CalculatedContribution],
+    schedule: list[ScheduleLine],
+    explanations: list[Explanation],
+) -> RunReconciliation:
+    return build_reconciliation(
+        RUN,
+        calculated,
+        schedule,
+        explanations,
+        stored_totals=stored_for(calculated),
+        schedule_totals=control_for(schedule),
+    )
+
+
+def test_every_worker_appears_including_those_not_eligible() -> None:
+    report = build(*scenario())
+    assert [w.worker_id for w in report.workers] == [f"W00{i}" for i in range(1, 7)]
+    assert report.outcome_counts == {
+        Outcome.ELIGIBLE_JOBHOLDER: 4,
+        Outcome.NON_ELIGIBLE_JOBHOLDER: 1,
+        Outcome.ENTITLED_WORKER: 1,
+    }
+    ineligible = {w.worker_id: w for w in report.workers if w.worker_id in ("W004", "W005")}
+    assert ineligible["W004"].outcome is Outcome.NON_ELIGIBLE_JOBHOLDER
+    assert ineligible["W005"].outcome is Outcome.ENTITLED_WORKER
+
+
+def test_run_totals_are_the_sum_of_the_workers() -> None:
+    report = build(*scenario())
+    assert report.calculated_employee == Decimal("195.00")
+    assert report.schedule_employee == Decimal("97.00")
+    assert report.difference_employee == Decimal("98.00")
+    assert report.difference_employer == Decimal("147.00")
+
+
+def test_cause_totals_add_up_to_the_run_difference() -> None:
+    report = build(*scenario())
+    assert sum((t.employee_amount for t in report.cause_totals), Decimal("0")) == (
+        report.difference_employee
+    )
+    assert sum((t.employer_amount for t in report.cause_totals), Decimal("0")) == (
+        report.difference_employer
+    )
+    by_cause = {t.cause: t for t in report.cause_totals}
+    assert by_cause[Cause.LATE_JOINER].worker_count == 1
+    assert by_cause[Cause.BACKDATED_CORRECTION].employee_amount == Decimal("-2.00")
+
+
+def test_a_difference_with_no_cause_is_refused() -> None:
+    calculated, schedule, explanations = scenario()
+    with pytest.raises(UnexplainedDifferenceError, match=CHECK_UNEXPLAINED) as error:
+        build(calculated, schedule, explanations[:1] + explanations[2:])
+    assert "W003" in str(error.value)
+    assert "W002" not in str(error.value)
+
+
+def test_every_unexplained_worker_is_listed_at_once() -> None:
+    calculated, schedule, _ = scenario()
+    with pytest.raises(UnexplainedDifferenceError) as error:
+        build(calculated, schedule, [])
+    for worker in ("W002", "W003", "W006"):
+        assert worker in str(error.value)
+
+
+def test_an_explanation_that_overshoots_is_refused_too() -> None:
+    calculated, schedule, explanations = scenario()
+    explanations.append(expl("W001", Cause.LEAVER, "5.00", "0.00"))
+    with pytest.raises(UnexplainedDifferenceError, match="W001"):
+        build(calculated, schedule, explanations)
+
+
+def test_an_employer_only_difference_is_caught() -> None:
+    calculated, schedule, explanations = scenario()
+    explanations[0] = expl("W002", Cause.LATE_JOINER, "60.00", "80.00")
+    with pytest.raises(UnexplainedDifferenceError, match=r"employer 10\.00"):
+        build(calculated, schedule, explanations)
+
+
+def test_calculated_totals_must_tie_to_the_stored_pay_run_totals() -> None:
+    calculated, schedule, explanations = scenario()
+    stored = {**stored_for(calculated), "employer_pension_total": Decimal("1.00")}
+    with pytest.raises(PensionTieOutError, match=CHECK_STORED) as error:
+        build_reconciliation(
+            RUN,
+            calculated,
+            schedule,
+            explanations,
+            stored_totals=stored,
+            schedule_totals=control_for(schedule),
+        )
+    assert "employer" in str(error.value)
+
+
+def test_stored_totals_must_carry_both_fields() -> None:
+    calculated, schedule, explanations = scenario()
+    with pytest.raises(PensionReconciliationError, match="no employer_pension_total"):
+        build_reconciliation(
+            RUN,
+            calculated,
+            schedule,
+            explanations,
+            stored_totals={"employee_pension_total": "195.00"},
+            schedule_totals=control_for(schedule),
+        )
+
+
+def test_a_schedule_that_does_not_add_up_stops_the_reconciliation() -> None:
+    calculated, schedule, explanations = scenario()
+    with pytest.raises(ScheduleTotalsError):
+        build_reconciliation(
+            RUN,
+            calculated,
+            schedule,
+            explanations,
+            stored_totals=stored_for(calculated),
+            schedule_totals=ScheduleTotals(Decimal("1.00"), Decimal("1.00")),
+        )
+
+
+def test_a_worker_given_twice_is_refused() -> None:
+    calculated, schedule, explanations = scenario()
+    with pytest.raises(PensionReconciliationError, match="W001 appears twice"):
+        build([*calculated, calc("W001")], schedule, explanations)
+
+
+def test_lines_from_another_run_are_refused() -> None:
+    calculated, schedule, explanations = scenario()
+    with pytest.raises(PensionReconciliationError, match="belongs to run PR-2026-07"):
+        build(calculated, [*schedule, sched("W007", run="PR-2026-07")], explanations)
+
+
+def test_an_explanation_for_a_worker_not_in_the_run_is_refused() -> None:
+    calculated, schedule, explanations = scenario()
+    explanations.append(expl("W999", Cause.LEAVER, "1.00", "0.00"))
+    with pytest.raises(PensionReconciliationError, match="W999"):
+        build(calculated, schedule, explanations)

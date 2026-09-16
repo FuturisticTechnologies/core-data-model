@@ -277,3 +277,174 @@ def reconcile_worker(
         unexplained_employee=(calc_employee - sched_employee) - explained_employee,
         unexplained_employer=(calc_employer - sched_employer) - explained_employer,
     )
+
+
+#: Names of the stored pay run totals the calculated contributions must tie to.
+STORED_EMPLOYEE = "employee_pension_total"
+STORED_EMPLOYER = "employer_pension_total"
+
+
+@dataclass(frozen=True)
+class CauseTotal:
+    """One cause's share of the run difference."""
+
+    cause: Cause
+    worker_count: int
+    employee_amount: Decimal
+    employer_amount: Decimal
+
+
+@dataclass(frozen=True)
+class RunReconciliation:
+    """The pension reconciliation for one pay run."""
+
+    pay_run_id: str
+    workers: tuple[WorkerReconciliation, ...]
+    cause_totals: tuple[CauseTotal, ...]
+
+    def _sum(self, field: str) -> Decimal:
+        return money(sum((getattr(w, field) for w in self.workers), ZERO))
+
+    @property
+    def calculated_employee(self) -> Decimal:
+        return self._sum("calculated_employee")
+
+    @property
+    def calculated_employer(self) -> Decimal:
+        return self._sum("calculated_employer")
+
+    @property
+    def schedule_employee(self) -> Decimal:
+        return self._sum("schedule_employee")
+
+    @property
+    def schedule_employer(self) -> Decimal:
+        return self._sum("schedule_employer")
+
+    @property
+    def difference_employee(self) -> Decimal:
+        return self.calculated_employee - self.schedule_employee
+
+    @property
+    def difference_employer(self) -> Decimal:
+        return self.calculated_employer - self.schedule_employer
+
+    @property
+    def outcome_counts(self) -> dict[Outcome, int]:
+        """Workers per assessment outcome. Ineligible workers are counted, not dropped."""
+        counts: dict[Outcome, int] = dict.fromkeys(Outcome, 0)
+        for worker in self.workers:
+            if worker.outcome is not None:
+                counts[worker.outcome] += 1
+        return counts
+
+
+def tie_out_stored(
+    calculated: Iterable[CalculatedContribution], stored_totals: Mapping[str, Any]
+) -> None:
+    """Raise unless the calculated contributions equal the totals stored on the pay run."""
+    employee = ZERO
+    employer = ZERO
+    for item in calculated:
+        employee += item.employee_amount
+        employer += item.employer_amount
+    problems: list[str] = []
+    for name, key, summed in (
+        ("employee", STORED_EMPLOYEE, employee),
+        ("employer", STORED_EMPLOYER, employer),
+    ):
+        if key not in stored_totals:
+            raise PensionReconciliationError(f"stored run has no {key}")
+        stored = _amount(f"stored {key}", stored_totals[key])
+        if money(summed) != stored:
+            problems.append(
+                f"{CHECK_STORED} {name}: stored {stored} vs calculated {money(summed)} "
+                f"(difference {stored - money(summed)})"
+            )
+    if problems:
+        raise PensionTieOutError("; ".join(problems))
+
+
+def _index(items: Iterable[Any], pay_run_id: str, label: str) -> dict[str, Any]:
+    indexed: dict[str, Any] = {}
+    for item in items:
+        if item.pay_run_id != pay_run_id:
+            raise PensionReconciliationError(
+                f"{label} for {item.worker_id} belongs to run {item.pay_run_id}, not {pay_run_id}"
+            )
+        if item.worker_id in indexed:
+            raise PensionReconciliationError(f"{item.worker_id} appears twice in the {label}s")
+        indexed[item.worker_id] = item
+    return indexed
+
+
+def build_reconciliation(
+    pay_run_id: str,
+    calculated: Iterable[CalculatedContribution],
+    schedule: Iterable[ScheduleLine],
+    explanations: Iterable[Explanation] = (),
+    *,
+    stored_totals: Mapping[str, Any],
+    schedule_totals: ScheduleTotals,
+) -> RunReconciliation:
+    """Reconcile one pay run's calculated contributions against its provider schedule.
+
+    Raises if the schedule does not add up to its control totals, if the calculated
+    totals do not tie to the stored pay run totals, or if any difference is left
+    without a cause. Otherwise every worker in the run, eligible or not, is in the
+    result.
+    """
+    pay_run_id = _text("pay_run_id", pay_run_id)
+    calculated_list = list(calculated)
+    schedule_list = list(schedule)
+    calc_by_worker = _index(calculated_list, pay_run_id, "calculated line")
+    sched_by_worker = _index(schedule_list, pay_run_id, "schedule line")
+
+    check_schedule_totals(schedule_list, schedule_totals)
+    tie_out_stored(calculated_list, stored_totals)
+
+    explained: dict[str, list[Explanation]] = defaultdict(list)
+    for explanation in explanations:
+        if explanation.pay_run_id != pay_run_id:
+            raise PensionReconciliationError(
+                f"explanation for {explanation.worker_id} belongs to run "
+                f"{explanation.pay_run_id}, not {pay_run_id}"
+            )
+        worker_id = explanation.worker_id
+        if worker_id not in calc_by_worker and worker_id not in sched_by_worker:
+            raise PensionReconciliationError(
+                f"explanation for {worker_id}, who is in neither the run nor the schedule"
+            )
+        explained[explanation.worker_id].append(explanation)
+
+    workers = tuple(
+        reconcile_worker(
+            worker_id,
+            calc_by_worker.get(worker_id),
+            sched_by_worker.get(worker_id),
+            explained.get(worker_id, []),
+        )
+        for worker_id in sorted(set(calc_by_worker) | set(sched_by_worker))
+    )
+
+    unexplained = [
+        f"{CHECK_UNEXPLAINED} {w.worker_id}: employee {w.unexplained_employee}, "
+        f"employer {w.unexplained_employer} not accounted for"
+        for w in workers
+        if w.unexplained_employee != ZERO or w.unexplained_employer != ZERO
+    ]
+    if unexplained:
+        raise UnexplainedDifferenceError("; ".join(unexplained))
+
+    totals: dict[Cause, list[Any]] = {}
+    for worker in workers:
+        for item in worker.causes:
+            entry = totals.setdefault(item.cause, [0, ZERO, ZERO])
+            entry[0] += 1
+            entry[1] += item.employee_amount
+            entry[2] += item.employer_amount
+    cause_totals = tuple(
+        CauseTotal(cause, entry[0], money(entry[1]), money(entry[2]))
+        for cause, entry in sorted(totals.items(), key=lambda item: item[0].value)
+    )
+    return RunReconciliation(pay_run_id=pay_run_id, workers=workers, cause_totals=cause_totals)
