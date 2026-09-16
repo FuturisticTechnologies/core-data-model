@@ -15,6 +15,7 @@ from app.core.pension_reconciliation import (
     CHECK_SCHEDULE,
     CHECK_STORED,
     CHECK_UNEXPLAINED,
+    EXPORT_COLUMNS,
     CalculatedContribution,
     Cause,
     Explanation,
@@ -28,6 +29,8 @@ from app.core.pension_reconciliation import (
     UnexplainedDifferenceError,
     build_reconciliation,
     check_schedule_totals,
+    export_csv,
+    export_rows,
     reconcile_worker,
 )
 
@@ -369,3 +372,39 @@ def test_an_explanation_for_a_worker_not_in_the_run_is_refused() -> None:
     explanations.append(expl("W999", Cause.LEAVER, "1.00", "0.00"))
     with pytest.raises(PensionReconciliationError, match="W999"):
         build(calculated, schedule, explanations)
+
+
+def test_export_has_the_columns_in_order_and_a_bom() -> None:
+    data = export_csv(build(*scenario()))
+    assert data.startswith(b"\xef\xbb\xbf")
+    header = next(csv.reader(data.decode("utf-8-sig").splitlines()))
+    assert tuple(header) == EXPORT_COLUMNS
+
+
+def test_export_rows_are_workers_then_causes_then_the_run_total() -> None:
+    rows = export_rows(build(*scenario()))
+    assert [r["row_type"] for r in rows] == ["worker"] * 6 + ["cause"] * 3 + ["run_total"]
+
+
+def test_export_shows_ineligible_workers_with_their_outcome() -> None:
+    rows = {r["worker_id"]: r for r in export_rows(build(*scenario())) if r["row_type"] == "worker"}
+    assert rows["W004"]["assessment_outcome"] == "non_eligible_jobholder"
+    assert rows["W005"]["assessment_outcome"] == "entitled_worker"
+    assert rows["W004"]["status"] == "matched"
+
+
+def test_export_names_the_cause_and_amounts_for_each_difference() -> None:
+    rows = {r["worker_id"]: r for r in export_rows(build(*scenario())) if r["row_type"] == "worker"}
+    assert rows["W006"]["causes"] == "backdated_correction"
+    assert rows["W006"]["cause_detail"] == "backdated_correction=-2.00/-3.00"
+    assert rows["W006"]["difference_employee"] == "-2.00"
+    assert rows["W001"]["causes"] == "" and rows["W001"]["cause_detail"] == ""
+
+
+def test_export_run_total_ties_to_the_stored_totals() -> None:
+    calculated, schedule, explanations = scenario()
+    total = export_rows(build(calculated, schedule, explanations))[-1]
+    stored = stored_for(calculated)
+    assert total["calculated_employee"] == f"{stored['employee_pension_total']:.2f}"
+    assert total["calculated_employer"] == f"{stored['employer_pension_total']:.2f}"
+    assert total["worker_count"] == "6"

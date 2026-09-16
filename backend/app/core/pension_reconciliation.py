@@ -448,3 +448,110 @@ def build_reconciliation(
         for cause, entry in sorted(totals.items(), key=lambda item: item[0].value)
     )
     return RunReconciliation(pay_run_id=pay_run_id, workers=workers, cause_totals=cause_totals)
+
+
+EXPORT_COLUMNS: tuple[str, ...] = (
+    "row_type",
+    "pay_run_id",
+    "worker_id",
+    "assessment_outcome",
+    "calculated_employee",
+    "calculated_employer",
+    "schedule_employee",
+    "schedule_employer",
+    "difference_employee",
+    "difference_employer",
+    "status",
+    "causes",
+    "cause_detail",
+    "worker_count",
+)
+
+
+def export_rows(report: RunReconciliation) -> list[dict[str, str]]:
+    """One row per worker, one per cause, then the run total.
+
+    The ``cause`` rows give each cause's share of the run difference, so the cause
+    rows add up to the ``run_total`` difference. ``cause_detail`` on a worker row
+    reads ``cause=employee/employer`` for each cause, signed like the difference.
+    """
+    rows: list[dict[str, str]] = []
+    for worker in report.workers:
+        rows.append(
+            {
+                "row_type": "worker",
+                "pay_run_id": report.pay_run_id,
+                "worker_id": worker.worker_id,
+                "assessment_outcome": str(worker.outcome) if worker.outcome else "",
+                "calculated_employee": fixed(worker.calculated_employee),
+                "calculated_employer": fixed(worker.calculated_employer),
+                "schedule_employee": fixed(worker.schedule_employee),
+                "schedule_employer": fixed(worker.schedule_employer),
+                "difference_employee": fixed(worker.difference_employee),
+                "difference_employer": fixed(worker.difference_employer),
+                "status": worker.status,
+                "causes": ";".join(str(c.cause) for c in worker.causes),
+                "cause_detail": ";".join(
+                    f"{c.cause}={fixed(c.employee_amount)}/{fixed(c.employer_amount)}"
+                    for c in worker.causes
+                ),
+            }
+        )
+    for total in report.cause_totals:
+        rows.append(
+            {
+                "row_type": "cause",
+                "pay_run_id": report.pay_run_id,
+                "difference_employee": fixed(total.employee_amount),
+                "difference_employer": fixed(total.employer_amount),
+                "causes": str(total.cause),
+                "worker_count": str(total.worker_count),
+            }
+        )
+    rows.append(
+        {
+            "row_type": "run_total",
+            "pay_run_id": report.pay_run_id,
+            "calculated_employee": fixed(report.calculated_employee),
+            "calculated_employer": fixed(report.calculated_employer),
+            "schedule_employee": fixed(report.schedule_employee),
+            "schedule_employer": fixed(report.schedule_employer),
+            "difference_employee": fixed(report.difference_employee),
+            "difference_employer": fixed(report.difference_employer),
+            "worker_count": str(len(report.workers)),
+        }
+    )
+    return rows
+
+
+def export_csv(report: RunReconciliation) -> bytes:
+    """The reconciliation as the finance CSV (UTF-8 with BOM, every field quoted)."""
+    return csv_bytes(EXPORT_COLUMNS, export_rows(report))
+
+
+__all__ = [
+    "CHECK_SCHEDULE",
+    "CHECK_STORED",
+    "CHECK_UNEXPLAINED",
+    "EXPORT_COLUMNS",
+    "CalculatedContribution",
+    "Cause",
+    "CauseAmount",
+    "CauseTotal",
+    "Explanation",
+    "Outcome",
+    "PensionReconciliationError",
+    "PensionTieOutError",
+    "RunReconciliation",
+    "ScheduleLine",
+    "ScheduleTotals",
+    "ScheduleTotalsError",
+    "UnexplainedDifferenceError",
+    "WorkerReconciliation",
+    "build_reconciliation",
+    "check_schedule_totals",
+    "export_csv",
+    "export_rows",
+    "reconcile_worker",
+    "tie_out_stored",
+]
