@@ -408,3 +408,26 @@ def test_export_run_total_ties_to_the_stored_totals() -> None:
     assert total["calculated_employee"] == f"{stored['employee_pension_total']:.2f}"
     assert total["calculated_employer"] == f"{stored['employer_pension_total']:.2f}"
     assert total["worker_count"] == "6"
+
+
+ROOT = Path(__file__).resolve().parents[2]
+COLUMNS_FILE = ROOT / "docs" / "handbook" / "pension-reconciliation-columns.csv"
+EXAMPLE_FILE = ROOT / "docs" / "handbook" / "pension-reconciliation-example.csv"
+
+
+def example_bytes() -> bytes:
+    """The worked example: the export of the six-worker scenario."""
+    return export_csv(build(*scenario()))
+
+
+def test_columns_file_matches_the_export_columns() -> None:
+    with COLUMNS_FILE.open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert [r["column"] for r in rows] == list(EXPORT_COLUMNS)
+    assert [int(r["position"]) for r in rows] == list(range(1, len(EXPORT_COLUMNS) + 1))
+
+
+def test_worked_example_is_what_the_report_produces() -> None:
+    text = EXAMPLE_FILE.read_bytes().decode("utf-8-sig")
+    expected = "\n".join(text.splitlines()) + "\n"
+    assert example_bytes().decode("utf-8-sig") == expected
