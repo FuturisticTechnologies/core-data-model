@@ -234,7 +234,7 @@ class WorkerReconciliation:
     @property
     def status(self) -> str:
         """``matched`` when platform and schedule agree, else ``explained``."""
-        if not self.causes:
+        if self.difference_employee == ZERO and self.difference_employer == ZERO:
             return "matched"
         return "explained"
 

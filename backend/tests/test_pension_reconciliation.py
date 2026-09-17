@@ -431,3 +431,18 @@ def test_worked_example_is_what_the_report_produces() -> None:
     text = EXAMPLE_FILE.read_bytes().decode("utf-8-sig")
     expected = "\n".join(text.splitlines()) + "\n"
     assert example_bytes().decode("utf-8-sig") == expected
+
+
+def test_offsetting_explanations_leave_a_worker_matched() -> None:
+    result = reconcile_worker(
+        "W1",
+        calc("W1"),
+        sched("W1"),
+        [
+            expl("W1", Cause.LEAVER, "10.00", "0.00"),
+            expl("W1", Cause.PROVIDER_ADJUSTMENT, "-10.00", "0.00"),
+        ],
+    )
+    assert result.status == "matched"
+    assert [c.cause for c in result.causes] == [Cause.LEAVER, Cause.PROVIDER_ADJUSTMENT]
+    assert result.unexplained_employee == Decimal("0.00")
