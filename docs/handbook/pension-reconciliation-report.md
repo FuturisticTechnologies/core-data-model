@@ -101,3 +101,44 @@ A schedule that does not add up cannot be the other side of a reconciliation, as
 any difference against it might be the schedule's own. And report totals that do
 not tie to the stored pay run are a defect in the run, not a pension difference.
 Each failure names the column and both figures.
+
+## 7. Export
+
+A CSV for the client's finance team, in the formatting rules shared with every
+finance export (`app/core/report_export.py`): UTF-8 **with a byte-order mark**,
+every field quoted, LF line ends, money to two decimal places with no thousands
+separator, and an empty cell where a figure does not apply.
+
+Rows, in order:
+
+1. `worker` - one per worker. `status` is `matched` or `explained`; `causes` lists
+   the cause codes; `cause_detail` reads `cause=employee/employer` for each, signed
+   like the difference.
+2. `cause` - one per cause used in the run, giving that cause's share of the run
+   difference and the number of workers it touches.
+3. `run_total` - calculated and schedule totals and their difference.
+
+The `cause` rows **add up to the `run_total` difference**, for both amounts, so
+the run difference can be read as a list of reasons.
+
+## 8. Known gaps
+
+1. **No pension tables yet.** M9 has not added contribution or schedule models.
+   The report takes plain values, and the stored totals it ties to
+   (`employee_pension_total`, `employer_pension_total`) are not columns on
+   `pay_runs` yet.
+2. **The schedule is passed in already parsed.** Reading a provider's file format
+   belongs to the M9 adapter layer.
+3. **Where explanations are recorded is undecided.** The report needs them as
+   input; whether they are keyed by payroll, produced by the adapter, or both, is
+   for M9 to settle.
+4. **One schedule per run.** A provider that takes a contribution file on a
+   different cadence to the pay run needs a mapping this report does not provide.
+
+## 9. Acceptance
+
+- Every difference is attributable to a specific cause; an unexplained one stops
+  the report.
+- Report totals tie back to the stored pay run totals.
+- Workers assessed as not eligible appear with their outcome.
+- The export opens in Excel with no character corruption.
