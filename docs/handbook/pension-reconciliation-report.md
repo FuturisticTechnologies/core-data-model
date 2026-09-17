@@ -69,3 +69,35 @@ employee and the employer amounts separately.
 No report is produced for a run with an unexplained difference. A report that
 shows an unexplained gap is a report someone has to chase, and the point of this
 one is that nobody has to.
+
+## 5. Workers assessed as not eligible
+
+Auto-enrolment assesses every worker into one of three outcomes:
+
+| Outcome | Meaning |
+|---|---|
+| `eligible_jobholder` | Must be enrolled and contributing |
+| `non_eligible_jobholder` | May opt in; the employer contributes if they do |
+| `entitled_worker` | May ask to join; the employer need not contribute |
+
+Workers who are not eligible are **shown, with their outcome**, not omitted. A
+zero contribution for a non-eligible worker is the expected result and appears as
+a `matched` row with `0.00`. If the schedule does hold an amount for a non-eligible
+worker, that is a difference like any other and needs a cause.
+
+The report counts workers per outcome, so a reader can see at a glance how many
+were assessed out.
+
+## 6. Tie-outs
+
+Two checks run before any comparison is trusted:
+
+| Check | Code | Rule |
+|---|---|---|
+| Schedule control totals | `PEN-REC-02` | The provider schedule's printed employee and employer totals equal the sum of its lines |
+| Stored pay run totals | `PEN-REC-01` | The platform's calculated totals equal `pay_runs.employee_pension_total` and `pay_runs.employer_pension_total`, to the penny |
+
+A schedule that does not add up cannot be the other side of a reconciliation, as
+any difference against it might be the schedule's own. And report totals that do
+not tie to the stored pay run are a defect in the run, not a pension difference.
+Each failure names the column and both figures.
