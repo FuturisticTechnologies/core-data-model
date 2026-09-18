@@ -13,6 +13,9 @@ changes.
 |---|---|---|
 | [Developer workflow](./developer-workflow.md) | DevOps | M1 |
 | [Data dictionary](./data-dictionary.md) | Data Analyst | M2 |
+| [National Insurance reference data (2026/27)](./ni-reference-data.md) | Data Analyst | M5 |
+| [NI thresholds (CSV)](./ni-reference-data.csv) | Data Analyst | M5 |
+| [NI category rates (CSV)](./ni-category-rates.csv) | Data Analyst | M5 |
 
 Add a row when you add a document. If a handbook page and a numbered
 deliverable disagree, the deliverable is the contract and the handbook is
