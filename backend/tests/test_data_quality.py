@@ -357,6 +357,9 @@ def test_an_out_of_range_contract_amount_is_caught(
 
 def test_a_contract_ending_before_it_starts_is_caught(connection: Connection) -> None:
     """DQ-04. An open-ended contract alongside it must not be counted."""
+    if connection.dialect.name == "postgresql":
+        pytest.skip("Postgres already refuses the row - its date range must be ordered")
+
     transaction = connection.begin()
     try:
         tenant = _insert_tenant(connection, "dq-dates")
