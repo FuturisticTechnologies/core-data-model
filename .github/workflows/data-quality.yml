@@ -1,6 +1,6 @@
 name: Data quality
 
-# Tenant isolation checks (M2-12).
+# Tenant isolation checks (M2-12) and record validity checks (SNOV-298).
 #
 # These read the tables directly, with no session tenant set, so they see what
 # row-level security hides from the application. Scheduled rather than only on
@@ -14,6 +14,7 @@ on:
     branches: [main]
     paths:
       - "backend/app/core/data_quality.py"
+      - "backend/app/schemas/employee.py"  # NI number pattern DQ-01 re-applies
       - "backend/tests/test_data_quality.py"
       - ".github/workflows/data-quality.yml"
 
