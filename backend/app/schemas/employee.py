@@ -11,7 +11,8 @@ from app.core.payroll_framework import NI_CATEGORY_CODES
 
 # Format: 2 letters, 6 digits, 1 letter — e.g. AB123456C.
 # Real HMRC rules exclude certain prefixes; enforced at service layer later.
-_NI_RE = re.compile(r"^[A-CEGHJ-PR-TW-Z]{2}\d{6}[A-D]$")
+# Public because the data quality sweep re-applies it to rows already stored.
+NI_NUMBER_RE = re.compile(r"^[A-CEGHJ-PR-TW-Z]{2}\d{6}[A-D]$")
 
 # Simplified UK tax code pattern covering common PAYE codes:
 # 1257L, 1257M/N/T, BR, D0, D1, NT, 0T, 1257X, and K-prefix codes.
@@ -40,7 +41,7 @@ class EmployeeBase(BaseModel):
         if not isinstance(v, str):
             raise TypeError("NI number must be a string")
         cleaned = v.replace(" ", "").upper()
-        if not _NI_RE.fullmatch(cleaned):
+        if not NI_NUMBER_RE.fullmatch(cleaned):
             raise ValueError("Invalid UK National Insurance number")
         return cleaned
 

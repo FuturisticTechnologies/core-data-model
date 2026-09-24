@@ -297,7 +297,7 @@ the checks), from `backend/`:
 
 ```powershell
 pytest tests/test_data_quality.py -q
-python -m app.core.data_quality          # tenant-isolation report for the database in backend/.env
+python -m app.core.data_quality          # tenant-isolation and record-validity report for the database in backend/.env
 ```
 
 **Frontend** - `ci-frontend.yml`, Node 20, from `frontend/`:
