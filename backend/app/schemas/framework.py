@@ -16,6 +16,13 @@ class CatalogItem(BaseModel):
     label: str
 
 
+class NiCategoryItem(BaseModel):
+    code: str
+    label: str
+    description: str
+    applicability: str
+
+
 class RoleCatalogItem(BaseModel):
     code: str
     name: str
@@ -30,6 +37,6 @@ class PermissionCatalogItem(BaseModel):
 class PayrollFrameworkRead(BaseModel):
     pay_frequencies: list[PayFrequency]
     contract_types: list[CatalogItem]
-    ni_categories: list[CatalogItem]
+    ni_categories: list[NiCategoryItem]
     roles: list[RoleCatalogItem]
     permissions: list[PermissionCatalogItem]
