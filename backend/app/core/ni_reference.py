@@ -19,10 +19,12 @@ from decimal import Decimal
 
 #: The Class 1 categories. Must match the framework catalogue in
 #: ``app.core.payroll_framework.NI_CATEGORIES``; a test checks this.
-CATEGORIES: tuple[str, ...] = ("A", "B", "C", "H", "J", "M", "V", "Z")
+CATEGORIES: tuple[str, ...] = (
+    "A", "B", "C", "D", "E", "F", "H", "I", "J", "K", "L", "M", "N", "S", "V", "Z",
+)
 
 #: Categories whose employer NI is nil up to an upper secondary threshold.
-UPPER_SECONDARY_CODES: tuple[str, ...] = ("UST_UNDER21", "UST_APPRENTICE", "UST_VETERAN")
+UPPER_SECONDARY_CODES: tuple[str, ...] = ("UST_UNDER21", "UST_APPRENTICE", "UST_VETERAN", "FIUST")
 
 PERIODS: tuple[str, ...] = ("weekly", "monthly", "annual")
 
