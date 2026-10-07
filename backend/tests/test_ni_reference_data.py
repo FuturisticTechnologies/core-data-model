@@ -53,6 +53,9 @@ EXPECTED_THRESHOLDS = {
     ("UST_VETERAN", "weekly"): "967",
     ("UST_VETERAN", "monthly"): "4189",
     ("UST_VETERAN", "annual"): "50270",
+    ("FIUST", "weekly"): "481",
+    ("FIUST", "monthly"): "2083",
+    ("FIUST", "annual"): "25000",
 }
 
 # Category, employee PT-UEL, employee above UEL, employer ST-UST, employer above UST, UST code
@@ -65,6 +68,14 @@ EXPECTED_RATES = {
     "M": ("8", "2", "0", "15", "UST_UNDER21"),
     "V": ("8", "2", "0", "15", "UST_VETERAN"),
     "Z": ("2", "2", "0", "15", "UST_UNDER21"),
+    "D": ("2", "2", "0", "15", "FIUST"),
+    "E": ("1.85", "2", "0", "15", "FIUST"),
+    "F": ("8", "2", "0", "15", "FIUST"),
+    "I": ("1.85", "2", "0", "15", "FIUST"),
+    "K": ("0", "0", "0", "15", "FIUST"),
+    "L": ("2", "2", "0", "15", "FIUST"),
+    "N": ("8", "2", "0", "15", "FIUST"),
+    "S": ("0", "0", "0", "15", "FIUST"),
 }
 
 
@@ -166,7 +177,7 @@ def test_loading_the_seed_twice_gives_the_same_rows() -> None:
 
 def test_weekly_monthly_and_annual_agree_to_within_rounding() -> None:
     values = {(t.code, t.period): t.value for t in _thresholds()}
-    for code in ("ST", "LEL", "PT", "UEL", "UST_UNDER21", "UST_APPRENTICE", "UST_VETERAN"):
+    for code in ("ST", "LEL", "PT", "UEL", "UST_UNDER21", "UST_APPRENTICE", "UST_VETERAN", "FIUST"):
         weekly = values[(code, "weekly")] * 52
         annual = values[(code, "annual")]
         assert abs(weekly - annual) <= Decimal("52"), code
@@ -178,9 +189,11 @@ def test_the_categories_match_the_framework_catalogue() -> None:
     assert set(CATEGORIES) == set(NI_CATEGORY_CODES)
 
 
-def test_only_h_m_v_and_z_have_an_upper_secondary_threshold() -> None:
+def test_upper_secondary_thresholds_by_category() -> None:
     with_ust = {r.category for r in _rates() if r.upper_secondary_threshold_code}
-    assert with_ust == {"H", "M", "V", "Z"}
+    assert with_ust == {"D", "E", "F", "H", "I", "K", "L", "M", "N", "S", "V", "Z"}
+    freeport_or_zone = {r.category for r in _rates() if r.upper_secondary_threshold_code == "FIUST"}
+    assert freeport_or_zone == {"D", "E", "F", "I", "K", "L", "N", "S"}
 
 
 def test_no_two_category_rows_overlap() -> None:
