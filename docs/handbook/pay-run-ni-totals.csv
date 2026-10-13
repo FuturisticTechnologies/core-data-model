@@ -1,0 +1,8 @@
+field,record,source,formula,type,tie_out
+employee_ni,line,payroll_run_lines.employee_ni,stored per line,money,summed into employee_ni_total
+employer_ni,line,payroll_run_lines.employer_ni,stored per line (arrives in M5),money,summed into employer_ni_total
+gross_pay,line,payroll_run_lines.gross_pay,stored per line,money,summed into gross_earnings
+gross_earnings,run,pay_runs.gross_earnings,sum of line gross_pay,money,must equal the sum of line gross_pay
+employee_ni_total,run,pay_runs.employee_ni_total (new in SNOV-384),sum of line employee_ni,money,must equal the sum of line employee_ni
+employer_ni_total,run,pay_runs.employer_ni_total (new in SNOV-384),sum of line employer_ni,money,must equal the sum of line employer_ni
+employer_payroll_cost,run,pay_runs.employer_payroll_cost (new in SNOV-384),gross_earnings + employer_ni_total,money,must equal gross_earnings + employer_ni_total
