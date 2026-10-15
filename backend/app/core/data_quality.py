@@ -1,4 +1,4 @@
-"""Tenant isolation data quality checks.
+"""Tenant isolation and record validity data quality checks.
 
 Row-level security stops the *application* from reading across tenants. It
 says nothing about whether the rows themselves are correctly scoped: a row
@@ -13,16 +13,28 @@ answer three questions the application cannot ask about itself:
 * does every contract belong to the same tenant as its employee
 * does every audit entry resolve to a principal we still hold
 
+The same blind spot applies to field validation. The request schemas reject a
+malformed NI number or a negative salary, but only on the way in through the
+API: an import, a backfill or a hand-edited row never meets them. The DQ
+checks re-apply those rules to what is actually stored:
+
+* is every NI number in the format HMRC will accept
+* is any person on a tenant's books twice under a differently written NI number
+* are contract salary and hours within the range the schema allows
+* does every closed contract end on or after the day it started
+
 They are counts, not samples. A check either finds nothing or it names how
 much there is to look at.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, Row, text
 
 from app.models.base import Base
+from app.schemas.employee import NI_NUMBER_RE
 
 #: Tables excluded from the orphan sweep because their tenant column is
 #: deliberately releasable — ``idempotency_keys`` keeps the replay record
@@ -32,11 +44,18 @@ NULLABLE_TENANT_TABLES = frozenset({"idempotency_keys"})
 
 @dataclass(frozen=True)
 class Check:
-    """One assertion, expressed as a count of rows that should not exist."""
+    """One assertion, expressed as a count of rows that should not exist.
+
+    Most checks are a single ``COUNT(*)``. A rule the database cannot express
+    portably - a regular expression, on SQLite - sets ``row_is_valid``
+    instead: ``sql`` then selects the candidate rows and the count is how many
+    of them the predicate rejects.
+    """
 
     code: str
     title: str
     sql: str
+    row_is_valid: Callable[[Row[tuple[object, ...]]], bool] | None = None
 
 
 @dataclass(frozen=True)
@@ -113,13 +132,79 @@ AUDIT_PRINCIPAL_RESOLVES = Check(
 )
 
 
+def _ni_number_is_valid(row: Row[tuple[object, ...]]) -> bool:
+    # Stored values are normalised on the way in, so a lower-case or spaced
+    # number is itself a finding: it bypassed the schema to get here.
+    value = row[0]
+    return isinstance(value, str) and NI_NUMBER_RE.fullmatch(value) is not None
+
+
+#: The same pattern ``EmployeeBase`` enforces. HMRC rejects an RTI submission
+#: carrying a malformed NI number, so this is found here or at pay day.
+NI_NUMBER_FORMAT = Check(
+    code="DQ-01",
+    title="employee NI numbers are in HMRC format",
+    sql="SELECT national_insurance_number FROM employees",
+    row_is_valid=_ni_number_is_valid,
+)
+
+#: The unique constraint compares stored strings exactly, so ``AB123456C`` and
+#: ``ab123456c`` both fit under it. Normalised, they are one person paid twice.
+#: Counts every row in a duplicated group, since any of them may be the stray.
+DUPLICATE_NI_NUMBER = Check(
+    code="DQ-02",
+    title="no NI number appears twice within a tenant",
+    sql=(
+        "SELECT COALESCE(SUM(d.n), 0) FROM ("
+        "SELECT COUNT(*) AS n FROM employees "
+        "GROUP BY tenant_id, UPPER(REPLACE(national_insurance_number, ' ', '')) "
+        "HAVING COUNT(*) > 1"
+        ") AS d"
+    ),
+)
+
+#: Mirrors the ``ge=0`` / ``le=168`` bounds on ``EmploymentContractCreate``. A
+#: negative salary becomes a negative gross, and every figure derived from it.
+CONTRACT_AMOUNTS_IN_RANGE = Check(
+    code="DQ-03",
+    title="contract salary and weekly hours are within range",
+    sql=(
+        "SELECT COUNT(*) FROM employment_contracts "
+        "WHERE annual_salary < 0 OR weekly_hours < 0 OR weekly_hours > 168"
+    ),
+)
+
+#: An open-ended contract has no ``effective_to`` and is fine. A closed one that
+#: ends before it starts is never in effect, so the employee has no terms.
+CONTRACT_DATES_ORDERED = Check(
+    code="DQ-04",
+    title="employment contracts do not end before they start",
+    sql=(
+        "SELECT COUNT(*) FROM employment_contracts "
+        "WHERE effective_to IS NOT NULL AND effective_to < effective_from"
+    ),
+)
+
+
 def build_checks() -> tuple[Check, ...]:
     """The full suite, in the order it is reported."""
     return (
         *(_orphan_check(table) for table in tenant_scoped_tables()),
         CROSS_TENANT_CONTRACT,
         AUDIT_PRINCIPAL_RESOLVES,
+        NI_NUMBER_FORMAT,
+        DUPLICATE_NI_NUMBER,
+        CONTRACT_AMOUNTS_IN_RANGE,
+        CONTRACT_DATES_ORDERED,
     )
+
+
+def _count_offending(connection: Connection, check: Check) -> int:
+    if check.row_is_valid is None:
+        return int(connection.execute(text(check.sql)).scalar_one())
+    # Streamed row by row rather than fetched whole; only the count is kept.
+    rows = connection.execute(text(check.sql))
+    return sum(1 for row in rows if not check.row_is_valid(row))
 
 
 def run_checks(connection: Connection) -> list[CheckResult]:
@@ -130,8 +215,9 @@ def run_checks(connection: Connection) -> list[CheckResult]:
     """
     results: list[CheckResult] = []
     for check in build_checks():
-        count = connection.execute(text(check.sql)).scalar_one()
-        results.append(CheckResult(check=check, offending_rows=int(count)))
+        results.append(
+            CheckResult(check=check, offending_rows=_count_offending(connection, check))
+        )
     return results
 
 
