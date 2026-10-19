@@ -53,3 +53,70 @@ def test_the_overlap_exclusion_is_documented_and_comes_from_the_migration() -> N
         "the exclusion constraint is now in the model: update the dictionary's note that "
         "it is migration-only"
     )
+
+
+def _coverage_rows() -> list[dict[str, str]]:
+    section = _doc().split("### 6.1", 1)[1].split("### 6.2", 1)[0]
+    rows: list[dict[str, str]] = []
+    for line in section.splitlines():
+        if not line.startswith("| `"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        rows.append(
+            {
+                "table": cells[0].strip("`"),
+                "status": cells[2],
+                "category": cells[3],
+                "tenant_id": cells[4],
+                "rls": cells[5],
+            }
+        )
+    return rows
+
+
+def _in_schema() -> set[str]:
+    return set(Base.metadata.tables)
+
+
+def test_every_statutory_or_pension_table_in_the_schema_is_in_the_coverage_table() -> None:
+    documented = {r["table"] for r in _coverage_rows() if r["status"] == "In schema"}
+    actual = {name for name in _in_schema() if name.startswith(PREFIXES)}
+    assert actual == documented, (
+        f"schema has {sorted(actual)}, coverage table says {sorted(documented)}"
+    )
+
+
+def test_a_table_marked_planned_is_not_yet_in_the_schema() -> None:
+    landed = [
+        r["table"]
+        for r in _coverage_rows()
+        if r["status"].startswith("Planned") and r["table"] in _in_schema()
+    ]
+    assert not landed, f"tables now in the schema but marked Planned: {landed}"
+
+
+def test_every_row_states_one_of_the_three_tenancy_categories() -> None:
+    bad = [r["table"] for r in _coverage_rows() if r["category"] not in CATEGORIES]
+    assert not bad, f"rows with no valid tenancy category: {bad}"
+
+
+def test_tenant_id_column_matches_the_category_for_tables_in_the_schema() -> None:
+    for row in _coverage_rows():
+        if row["status"] != "In schema":
+            continue
+        has_column = "tenant_id" in Base.metadata.tables[row["table"]].columns
+        assert (row["tenant_id"] == "Yes") == has_column, row["table"]
+        assert (row["category"] == "Tenant-scoped") == has_column, row["table"]
+
+
+def test_planned_statutory_and_pension_tables_are_tenant_scoped_with_rls() -> None:
+    for row in _coverage_rows():
+        if row["status"].startswith("Planned"):
+            assert row["category"] == "Tenant-scoped", row["table"]
+            assert row["tenant_id"] == "Yes" and row["rls"] == "Yes", row["table"]
+
+
+def test_the_rate_table_is_a_global_catalog_without_a_tenant_column() -> None:
+    row = next(r for r in _coverage_rows() if r["table"] == "statutory_reference_values")
+    assert row["category"] == "Global catalog"
+    assert "tenant_id" not in Base.metadata.tables["statutory_reference_values"].columns

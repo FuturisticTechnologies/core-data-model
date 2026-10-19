@@ -251,3 +251,40 @@ operational log period. Both are in the table above until the DPO confirms.
    enforced and replay bodies can outlive their intended life.
 4. **User-login retention is not defined.** `users` rows for former staff have
    no retention rule.
+
+## 6. Statutory pay and pension data (M8, M9)
+
+M8 added statutory payments (SSP, SMP, SPP) and M9 adds pension auto-enrolment.
+This section is the dictionary for both: which tables exist, which are only
+planned, the tenancy category of each, and how their sensitive columns are
+classified. It is written to be corrected as the milestones land. A test
+(`backend/tests/test_statutory_pension_dictionary.py`) fails when a table whose
+name starts `statutory_`, `eligibility_` or `pension_` is added to the models
+without a row here, and when a row marked *Planned* turns up in the schema.
+
+### 6.1 Coverage and tenancy category
+
+| Table | Milestone | Status | Category | `tenant_id` | RLS | Source |
+|---|---|---|---|---|---|---|
+| `statutory_reference_values` | M8 (SNOV-442) | In schema | Global catalog | No | No | `app/models/statutory.py`, migration `20261202_0003` |
+| `statutory_payments` | M8 | Planned (provisional name) | Tenant-scoped | Yes | Yes | SNOV-444 data quality checks |
+| `eligibility_assessments` | M8 | Planned (provisional name) | Tenant-scoped | Yes | Yes | SNOV-444 data quality checks |
+| `statutory_payment_evidence` | M8 | Planned (provisional name) | Tenant-scoped | Yes | Yes | SNOV-444 data quality checks |
+| `pension_schemes` | M9 | Planned | Tenant-scoped | Yes | Yes | `docs/03-data-model.md` §9 |
+| `pension_contributions` | M9 | Planned (provisional name) | Tenant-scoped | Yes | Yes | SNOV-446 reconciliation report |
+
+**Only `statutory_reference_values` is in the schema today.** The other five are
+named by the tickets and checks that use them, but no model or migration creates
+them yet, so their columns in §6.2 are the working design, not a description of
+a database. Names marked provisional may change when M8 and M9 create the tables.
+
+Why each table is in its category:
+
+- **Global catalog** (`statutory_reference_values`): HMRC and DWP set the rates for
+  every employer, so a tenant column would only duplicate them.
+- **Tenant-scoped** (everything else): each row says that a named worker of one
+  employer was assessed, paid or enrolled. Another employer reading it would be a
+  breach, so each table carries `tenant_id` and the same row-level security as
+  `employees` (§1).
+
+Nothing from M8 or M9 is in the **Identity** category, which holds `users` only.
