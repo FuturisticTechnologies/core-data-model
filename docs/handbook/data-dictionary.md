@@ -288,3 +288,52 @@ Why each table is in its category:
   `employees` (§1).
 
 Nothing from M8 or M9 is in the **Identity** category, which holds `users` only.
+
+### 6.2 Column detail for the planned tables
+
+Types follow `docs/03-data-model.md`: money is `numeric(14,2)`, identifiers are
+`uuid`. The shared columns in §2 (`id`, `created_at`, `updated_at`) apply to every
+table below and are not repeated. **A type marked "proposed" is not yet in any
+model.**
+
+### `statutory_payments` — tenant-scoped (planned)
+
+One row per statutory payment made to a worker in a pay run.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `tenant_id` | `uuid` | No | FK `tenants.id`. RLS predicate |
+| `employee_id` | `uuid` | No | FK `employees.id` |
+| `pay_run_id` | `uuid` | No | The run the payment belongs to |
+| `scheme` | `varchar(3)` | No | `SSP`, `SMP` or `SPP` |
+| `entitlement_spell_id` | `uuid` | No | Groups the payments in one entitlement spell. The maximum weeks (SSP 28, SMP 39, SPP 2) are checked per spell by DQ-07 |
+| `weeks` | `numeric(5,2)` | No | Proposed type. Weeks of entitlement the payment covers |
+| `amount` | `numeric(14,2)` | No | Never negative: a reversal belongs in the ledger, not as a negative payment |
+| `period_date` | `date` | No | Proposed. The date the rate in force is looked up on |
+
+### `eligibility_assessments` — tenant-scoped (planned)
+
+The recorded decision that a worker is entitled to a scheme for a run.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `tenant_id` | `uuid` | No | FK `tenants.id`. RLS predicate |
+| `employee_id` | `uuid` | No | FK `employees.id` |
+| `pay_run_id` | `uuid` | No | |
+| `scheme` | `varchar(3)` | No | `SSP`, `SMP` or `SPP` |
+
+Every statutory payment must have one of these for the same tenant, worker, run
+and scheme (DQ-05). Only the columns that check relies on are listed; the
+outcome and its reason are for M8 to specify.
+
+### `statutory_payment_evidence` — tenant-scoped (planned)
+
+The payroll ledger's control total per run and scheme, which the statutory
+recovery report reconciles against.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `tenant_id` | `uuid` | No | FK `tenants.id`. RLS predicate |
+| `pay_run_id` | `uuid` | No | |
+| `scheme` | `varchar(3)` | No | |
+| `total_amount` | `numeric(14,2)` | No | Must equal the sum of the payment lines (DQ-08) |
