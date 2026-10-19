@@ -81,6 +81,20 @@ date; rows for one `code` may not overlap.
 | `effective_to` | `date` | Yes | Last day it applies; `NULL` = open-ended |
 | `source_url` | `varchar(255)` | Yes | Published source for the value |
 
+Constraints and the index, as the model and migration `20261202_0003` define them:
+
+| Name | Rule |
+|---|---|
+| `uq_statutory_reference_values_code_effective_from` | Unique on `(code, effective_from)` |
+| `ck_statutory_reference_values_dates_ordered` | `effective_to` is `NULL`, or not before `effective_from` |
+| `ck_statutory_reference_values_non_negative` | `value >= 0` |
+| `ck_statutory_reference_values_unit` | `unit` is one of `gbp_per_week`, `percent`, `weeks`, `days` |
+| `ex_statutory_reference_values_no_overlap` | Postgres exclusion constraint: two rows for one `code` may never cover the same day. Created by the migration only, so it is **not** present in the SQLite test database |
+| `ix_statutory_reference_values_code` | Index on `code` |
+
+The table holds published rates, not personal data, so it has no rows in §4.
+Statutory payment and pension tables are covered in §6.
+
 ### `role_permissions` — global catalog join
 
 | Column | Type | Null | Notes |
