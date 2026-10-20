@@ -337,3 +337,33 @@ recovery report reconciles against.
 | `pay_run_id` | `uuid` | No | |
 | `scheme` | `varchar(3)` | No | |
 | `total_amount` | `numeric(14,2)` | No | Must equal the sum of the payment lines (DQ-08) |
+
+### `pension_schemes` — tenant-scoped (planned)
+
+The employer's pension scheme and the provider it is delivered to.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `tenant_id` | `uuid` | No | FK `tenants.id`. RLS predicate |
+
+Only the tenancy columns are fixed. The scheme's own columns (provider, scheme
+reference, contribution rates) are for the M9 design. A provider **catalogue**,
+if M9 adds one, would be a separate global-catalog table; the employer's choice
+of scheme stays tenant-scoped.
+
+### `pension_contributions` — tenant-scoped (planned)
+
+The contribution calculated for a worker in a pay run, which the SNOV-446
+reconciliation compares against the provider schedule.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `tenant_id` | `uuid` | No | FK `tenants.id`. RLS predicate |
+| `employee_id` | `uuid` | No | FK `employees.id` |
+| `pay_run_id` | `uuid` | No | |
+| `assessment_outcome` | `varchar(24)` | No | Proposed. `eligible_jobholder`, `non_eligible_jobholder` or `entitled_worker`. Workers assessed as not eligible are kept, with `0.00` |
+| `employee_amount` | `numeric(14,2)` | No | Never negative; summed into `pay_runs.employee_pension_total` |
+| `employer_amount` | `numeric(14,2)` | No | Never negative; summed into `pay_runs.employer_pension_total` |
+
+The delivered provider schedule and the recorded explanations for each
+difference also need a home. That decision is open (§5).

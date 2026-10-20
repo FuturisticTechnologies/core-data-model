@@ -120,3 +120,14 @@ def test_the_rate_table_is_a_global_catalog_without_a_tenant_column() -> None:
     row = next(r for r in _coverage_rows() if r["table"] == "statutory_reference_values")
     assert row["category"] == "Global catalog"
     assert "tenant_id" not in Base.metadata.tables["statutory_reference_values"].columns
+
+
+def test_every_planned_table_has_a_column_section_with_its_tenant_column() -> None:
+    text = _doc()
+    for row in _coverage_rows():
+        if not row["status"].startswith("Planned"):
+            continue
+        marker = f"### `{row['table']}`"
+        assert marker in text, f"no column section for {row['table']}"
+        section = text.split(marker, 1)[1].split("\n### ", 1)[0]
+        assert "`tenant_id`" in section, f"{row['table']} section has no tenant_id row"
