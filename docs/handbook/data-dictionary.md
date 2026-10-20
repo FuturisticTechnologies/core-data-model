@@ -367,3 +367,24 @@ reconciliation compares against the provider schedule.
 
 The delivered provider schedule and the recorded explanations for each
 difference also need a home. That decision is open (§5).
+
+### 6.3 Classification of the planned columns
+
+The register is [`statutory-pension-data-classification.csv`](./statutory-pension-data-classification.csv),
+which is the machine-readable form of this table. It sits apart from
+`data-classification.csv` because that file is checked against real columns, and
+these tables do not exist yet. When a table lands, its rows move into
+`data-classification.csv`.
+
+| Table.column | Classification | Handling | Retention |
+|---|---|---|---|
+| `statutory_payments.amount` | Personal - confidential | `Decimal` only; tenant-scoped, RLS-enforced; never in logs or in data quality output | Payroll record (§4) |
+| `statutory_payments.scheme`, `weeks`, `period_date`, `entitlement_spell_id` | Special category (health-related absence) | Tenant-scoped, RLS-enforced; never in logs or a URL; see §6.4 | Payroll record, DPO to confirm. **Open** |
+| `eligibility_assessments.scheme` | Special category (health-related absence) | As above | Payroll record, DPO to confirm. **Open** |
+| `pension_contributions.employee_amount`, `employer_amount` | Personal - confidential | `Decimal` only; tenant-scoped, RLS-enforced | Payroll record (§4), DPO to confirm. **Open** |
+| `pension_contributions.assessment_outcome` | Personal | Tenant-scoped, RLS-enforced | Payroll record, DPO to confirm. **Open** |
+| `statutory_payment_evidence.total_amount` | Business confidential | Run-level total, tenant-scoped, RLS-enforced | Payroll record (§4) |
+| `employee_id` on each table | Personal (identifier) | Tenant-scoped; the only worker detail data quality output may show | Payroll record |
+
+`statutory_reference_values` is not in the table: published rates are not
+personal data.

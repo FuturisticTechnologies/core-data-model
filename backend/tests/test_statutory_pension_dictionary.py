@@ -131,3 +131,64 @@ def test_every_planned_table_has_a_column_section_with_its_tenant_column() -> No
         assert marker in text, f"no column section for {row['table']}"
         section = text.split(marker, 1)[1].split("\n### ", 1)[0]
         assert "`tenant_id`" in section, f"{row['table']} section has no tenant_id row"
+
+
+# Earnings and absence columns that must never go unclassified once their tables exist.
+REQUIRED = {
+    ("statutory_payments", "amount"),
+    ("statutory_payments", "scheme"),
+    ("statutory_payments", "weeks"),
+    ("statutory_payments", "period_date"),
+    ("eligibility_assessments", "scheme"),
+    ("pension_contributions", "employee_amount"),
+    ("pension_contributions", "employer_amount"),
+}
+
+VOCABULARY = {
+    "Access control",
+    "Business confidential",
+    "Personal",
+    "Personal (identifier)",
+    "Personal - confidential",
+    "Special category (health-related absence)",
+}
+
+
+def _register() -> list[dict[str, str]]:
+    with REGISTER.open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def test_earnings_and_absence_columns_are_all_classified() -> None:
+    classified = {(r["table"], r["column"]) for r in _register()}
+    assert not REQUIRED - classified, f"unclassified: {sorted(REQUIRED - classified)}"
+
+
+def test_register_uses_the_agreed_classifications() -> None:
+    unknown = {r["classification"] for r in _register()} - VOCABULARY
+    assert not unknown, f"classifications not in the agreed list: {sorted(unknown)}"
+
+
+def test_absence_columns_are_special_category_and_earnings_are_confidential() -> None:
+    by_column = {(r["table"], r["column"]): r["classification"] for r in _register()}
+    for key in (("statutory_payments", "scheme"), ("statutory_payments", "weeks")):
+        assert by_column[key] == "Special category (health-related absence)"
+    assert by_column[("statutory_payments", "amount")] == "Personal - confidential"
+
+
+def test_every_personal_or_special_row_says_how_long_it_is_kept() -> None:
+    for row in _register():
+        if row["classification"].startswith(("Personal", "Special")):
+            assert row["retention"].strip(), f"{row['table']}.{row['column']} has no retention"
+
+
+def test_register_has_one_row_per_column() -> None:
+    keys = [(r["table"], r["column"]) for r in _register()]
+    assert len(keys) == len(set(keys))
+
+
+def test_register_tables_are_the_planned_tables_in_the_coverage_table() -> None:
+    planned = {r["table"] for r in _coverage_rows() if r["status"].startswith("Planned")}
+    unknown = {r["table"] for r in _register()} - planned
+    assert not unknown, f"register rows for tables that are not planned in §6.1: {sorted(unknown)}"
+    assert {r["status"] for r in _register()} == {"planned"}
