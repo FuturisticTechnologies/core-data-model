@@ -388,3 +388,28 @@ these tables do not exist yet. When a table lands, its rows move into
 
 `statutory_reference_values` is not in the table: published rates are not
 personal data.
+
+### 6.4 Special category data
+
+Statutory sick pay is paid because a worker was ill, so the scheme, the weeks
+paid and the dates together disclose health. Statutory maternity and paternity
+pay disclose a pregnancy or a new child. That is why `scheme`, `weeks`,
+`period_date` and `entitlement_spell_id` are classified as special category and
+not merely as personal data, and why earnings columns on their own are only
+*confidential*.
+
+Handling rules that follow:
+
+1. **Never in logs or URLs.** The redaction helper (`app.core.redaction`) must
+   cover any new column of this kind when its table is added.
+2. **Identifiers, not figures, in operational output.** The statutory data
+   quality checks already name only the tenant, run and worker, and never an
+   amount (SNOV-444). New checks keep to that.
+3. **Run-level totals by default.** The recovery report shows totals per scheme;
+   its drill-through lists workers and so should be limited to roles that may see
+   them.
+4. **A dedicated permission.** Reading these tables should need its own
+   permission in the RBAC matrix, not the general `employees:read`. This is for
+   M8 to add with the tables.
+
+The lawful basis and retention for this data are for the DPO to confirm (§5).
