@@ -192,3 +192,11 @@ def test_register_tables_are_the_planned_tables_in_the_coverage_table() -> None:
     unknown = {r["table"] for r in _register()} - planned
     assert not unknown, f"register rows for tables that are not planned in §6.1: {sorted(unknown)}"
     assert {r["status"] for r in _register()} == {"planned"}
+
+
+def test_the_data_quality_sql_uses_only_tables_the_dictionary_lists() -> None:
+    listed = {r["table"] for r in _coverage_rows()}
+    sql = QUALITY_SQL.read_text(encoding="utf-8")
+    used = set(re.findall(r"\b(?:FROM|JOIN) ((?:statutory|eligibility)_\w+)", sql))
+    assert used, "no statutory tables found in the data quality SQL"
+    assert used <= listed, f"data quality SQL uses tables not in §6.1: {sorted(used - listed)}"
