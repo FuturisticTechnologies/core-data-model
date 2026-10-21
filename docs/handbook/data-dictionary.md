@@ -235,6 +235,11 @@ bundle. Where the two disagree, both are shown and the row is marked open (§5).
 | `idempotency_keys.response_body` | Mixed, may hold personal data | Stored as the replay body | Until `expires_at`. Sweep not yet implemented |
 | `tenants.paye_reference`, `accounts_office_reference` | Business confidential | Tenant-scoped, RLS-enforced | Life of the tenant |
 
+Columns in the planned statutory pay and pension tables are classified in §6.3
+and in `statutory-pension-data-classification.csv`, not in this table: those
+tables are not in the schema yet. `statutory_reference_values` holds published
+rates and no personal data, so it has no row here.
+
 The ticket states 7 years for the payroll record and 90 days for operational
 logs. `docs/04` states 6 years for payroll records and does not mention a 90-day
 operational log period. Both are in the table above until the DPO confirms.
@@ -251,6 +256,20 @@ operational log period. Both are in the table above until the DPO confirms.
    enforced and replay bodies can outlive their intended life.
 4. **User-login retention is not defined.** `users` rows for former staff have
    no retention rule.
+5. **The M8 and M9 tables are planned, not built.** Only `statutory_reference_values`
+   is in the schema, so §6.2 describes a working design. Re-check every planned
+   column against the models when M8 and M9 create the tables, and move the
+   register rows (§6.3) into `data-classification.csv`.
+6. **Special category data needs a lawful basis and a retention rule.** SSP, SMP
+   and SPP columns disclose health and family circumstances (§6.4). The payroll
+   record period applies until the DPO confirms otherwise.
+7. **No home yet for the pension schedule and explanations.** The SNOV-446
+   report needs the delivered provider schedule and the recorded cause of each
+   difference. M9 must decide whether they are tables, and so tenant-scoped and
+   classified here.
+8. **The overlap rule on `statutory_reference_values` is not tested on SQLite.**
+   The exclusion constraint exists only in the Postgres migration (§3), so unit
+   tests that use SQLite cannot show that two rows for one code never overlap.
 
 ## 6. Statutory pay and pension data (M8, M9)
 
