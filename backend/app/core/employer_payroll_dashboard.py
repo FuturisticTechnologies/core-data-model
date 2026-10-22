@@ -216,3 +216,28 @@ def require_tenant(tenant_id: str, runs: Iterable[PayRun], lines: Iterable[RunLi
         raise TenantScopeError(
             f"data for {len(stray)} other tenant(s) was passed in for tenant {tenant_id}"
         )
+
+
+def tie_out_run(run: PayRun, lines: Iterable[RunLine]) -> None:
+    """Raise unless the run's lines add up to the totals stored on the pay run.
+
+    Checked for the whole run, before any filter, so a cost-centre view can never
+    hide a run that does not add up.
+    """
+    summed = sum_totals(line.totals for line in lines)
+    problems: list[str] = []
+    for name in MEASURES:
+        stored, actual = getattr(run.stored, name), money(getattr(summed, name))
+        if stored != actual:
+            problems.append(
+                f"{CHECK_STORED} {run.pay_run_id} {name}: stored {stored} vs lines {actual} "
+                f"(difference {stored - actual})"
+            )
+    cost = money(summed.employer_cost)
+    if run.stored_employer_cost != cost:
+        problems.append(
+            f"{CHECK_STORED} {run.pay_run_id} employer_cost: stored {run.stored_employer_cost} "
+            f"vs lines {cost} (difference {run.stored_employer_cost - cost})"
+        )
+    if problems:
+        raise DashboardTieOutError("; ".join(problems))

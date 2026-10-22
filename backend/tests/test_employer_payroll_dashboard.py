@@ -27,6 +27,7 @@ from app.core.employer_payroll_dashboard import (
     Totals,
     require_tenant,
     sum_totals,
+    tie_out_run,
 )
 
 TENANT = "T-1"
@@ -143,3 +144,38 @@ def test_a_stray_line_is_refused_even_when_its_run_is_not() -> None:
     stray = line("R1", "E9", "5.00", "0", "0", "0", tenant=OTHER_TENANT)
     with pytest.raises(TenantScopeError):
         require_tenant(TENANT, [mine], [stray])
+
+
+def test_a_run_that_adds_up_ties_out() -> None:
+    lines = [
+        line("R1", "E1", "3000.00", "400.00", "250.00", "300.00"),
+        line("R1", "E2", "2000.00", "200.00", "150.00", "180.00"),
+    ]
+    tie_out_run(make_run("R1", "M01", lines), lines)
+
+
+def test_a_run_whose_lines_do_not_add_up_is_refused_naming_the_measure() -> None:
+    lines = [line("R1", "E1", "3000.00", "400.00", "250.00", "300.00")]
+    run = make_run("R1", "M01", lines)
+    short = [line("R1", "E1", "2999.99", "399.99", "250.00", "300.00")]
+    with pytest.raises(DashboardTieOutError, match=CHECK_STORED) as error:
+        tie_out_run(run, short)
+    assert "gross_pay" in str(error.value) and "income_tax" in str(error.value)
+    assert "net_pay" not in str(error.value)
+
+
+def test_a_wrong_stored_employer_cost_is_caught() -> None:
+    lines = [line("R1", "E1", "3000.00", "400.00", "250.00", "300.00")]
+    good = make_run("R1", "M01", lines)
+    bad = PayRun(
+        TENANT, "R1", "M01", "monthly", TAX_YEAR, good.stored, good.stored_employer_cost + D("1")
+    )
+    with pytest.raises(DashboardTieOutError, match="employer_cost"):
+        tie_out_run(bad, lines)
+
+
+def test_a_run_with_no_lines_ties_out_only_if_it_stores_zero() -> None:
+    tie_out_run(make_run("R1", "M01", []), [])
+    stored = Totals(gross_pay=D("1.00"), net_pay=D("1.00"))
+    with pytest.raises(DashboardTieOutError):
+        tie_out_run(PayRun(TENANT, "R1", "M01", "monthly", TAX_YEAR, stored, D("1.00")), [])
