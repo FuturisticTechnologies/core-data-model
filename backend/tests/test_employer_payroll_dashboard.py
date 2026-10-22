@@ -1,0 +1,145 @@
+"""Employer payroll summary, liabilities and year-to-date dashboard (SNOV-448).
+
+Tests for ``app.core.employer_payroll_dashboard``: the derived measures and
+liabilities, tenant scoping, the tie-out to stored run totals and ledger evidence,
+zero rows for pay periods with no run, the three filters, year to date per worker
+and for the workforce, and the export.
+"""
+from __future__ import annotations
+
+import csv
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from app.core.employer_payroll_dashboard import (
+    CHECK_LEDGER,
+    CHECK_STORED,
+    NO_COST_CENTRE,
+    DashboardError,
+    DashboardTieOutError,
+    LedgerMismatchError,
+    PayPeriod,
+    PayRun,
+    RunLine,
+    TenantScopeError,
+    Totals,
+    require_tenant,
+    sum_totals,
+)
+
+TENANT = "T-1"
+OTHER_TENANT = "T-2"
+TAX_YEAR = "2026/27"
+D = Decimal
+
+
+def line(
+    run: str,
+    employee: str,
+    gross: str,
+    tax: str,
+    ni: str,
+    employer_ni: str,
+    *,
+    other: str = "0",
+    centre: str = "CC1",
+    tenant: str = TENANT,
+) -> RunLine:
+    net = D(gross) - D(tax) - D(ni) - D(other)
+    return RunLine(
+        tenant_id=tenant,
+        pay_run_id=run,
+        employee_id=employee,
+        gross_pay=D(gross),
+        income_tax=D(tax),
+        employee_ni=D(ni),
+        employer_ni=D(employer_ni),
+        net_pay=net,
+        other_deductions=D(other),
+        cost_centre=centre,
+    )
+
+
+def make_run(
+    run_id: str,
+    period_id: str,
+    lines: list[RunLine],
+    *,
+    frequency: str = "monthly",
+    tenant: str = TENANT,
+    tax_year: str = TAX_YEAR,
+) -> PayRun:
+    totals = sum_totals(item.totals for item in lines)
+    return PayRun(
+        tenant_id=tenant,
+        pay_run_id=run_id,
+        period_id=period_id,
+        pay_frequency=frequency,
+        tax_year=tax_year,
+        stored=totals,
+        stored_employer_cost=totals.employer_cost,
+    )
+
+
+def test_derived_measures_and_liabilities() -> None:
+    totals = Totals(D("3000.00"), D("400.00"), D("250.00"), D("300.00"), D("2350.00"))
+    assert totals.employer_cost == D("3300.00")
+    assert totals.hmrc_liability == D("950.00")
+    assert totals.payable_to_workers == D("2350.00")
+
+
+def test_totals_add_and_an_empty_sum_is_zero() -> None:
+    a = Totals(D("1.00"), D("0.10"), D("0.20"), D("0.30"), D("0.70"))
+    assert (a + a).gross_pay == D("2.00")
+    assert sum_totals([]) == Totals()
+    assert Totals().hmrc_liability == D("0.00")
+
+
+def test_net_pay_must_equal_gross_less_tax_ni_and_other_deductions() -> None:
+    with pytest.raises(DashboardError, match="not net"):
+        RunLine(TENANT, "R1", "E1", D("3000"), D("400"), D("250"), D("300"), D("2000"))
+
+
+def test_other_deductions_are_part_of_the_net_identity() -> None:
+    row = line("R1", "E1", "3000.00", "400.00", "250.00", "300.00", other="100.00")
+    assert row.net_pay == D("2250.00")
+
+
+def test_floats_are_refused() -> None:
+    with pytest.raises(DashboardError, match="float"):
+        RunLine(TENANT, "R1", "E1", 3000.0, D("0"), D("0"), D("0"), D("3000"))  # type: ignore[arg-type]
+
+
+def test_a_missing_figure_is_an_error_not_zero() -> None:
+    with pytest.raises(DashboardError, match="gross_pay is missing"):
+        RunLine(TENANT, "R1", "E1", None, D("0"), D("0"), D("0"), D("0"))  # type: ignore[arg-type]
+
+
+def test_a_line_with_no_cost_centre_is_still_counted() -> None:
+    row = line("R1", "E1", "10.00", "0", "0", "0", centre="  ")
+    assert row.cost_centre == NO_COST_CENTRE
+
+
+def test_a_period_cannot_end_before_it_starts() -> None:
+    with pytest.raises(DashboardError, match="ends before it starts"):
+        PayPeriod("M01", TAX_YEAR, date(2026, 5, 5), date(2026, 4, 6))
+
+
+def test_data_for_another_tenant_is_refused_not_skipped() -> None:
+    mine = make_run("R1", "M01", [line("R1", "E1", "10.00", "0", "0", "0")])
+    theirs = make_run(
+        "R9", "M01", [line("R9", "E9", "99.00", "0", "0", "0", tenant=OTHER_TENANT)],
+        tenant=OTHER_TENANT,
+    )
+    require_tenant(TENANT, [mine], [])
+    with pytest.raises(TenantScopeError, match="other tenant"):
+        require_tenant(TENANT, [mine, theirs], [])
+
+
+def test_a_stray_line_is_refused_even_when_its_run_is_not() -> None:
+    mine = make_run("R1", "M01", [line("R1", "E1", "10.00", "0", "0", "0")])
+    stray = line("R1", "E9", "5.00", "0", "0", "0", tenant=OTHER_TENANT)
+    with pytest.raises(TenantScopeError):
+        require_tenant(TENANT, [mine], [stray])

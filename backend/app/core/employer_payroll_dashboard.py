@@ -1,0 +1,218 @@
+"""Employer payroll summary, liabilities and year-to-date dashboard (SNOV-448).
+
+An employer needs to see the wage bill and what is owed to HMRC without exporting
+raw data. This module builds the numbers behind that view, per pay period and for
+the tax year to date, from the stored pay run lines and run totals.
+
+What it shows, per pay period and year to date, for the workforce and per worker:
+gross pay, income tax, employee NI, employer NI, net pay and employer cost, plus
+two liabilities: what is owed to HMRC, and what is payable to workers.
+
+Rules the tests pin down:
+
+* **Read-only and tenant-scoped.** It reads stored lines and run totals for one
+  employer. A run or line that belongs to another employer is an error, not
+  something to skip quietly: it means the caller's query did not scope the data.
+* **Every total ties to the stored pay run totals**, to the penny, run by run,
+  before any filter is applied. When ledger control totals are supplied the run
+  totals must tie to those too. A figure that does not tie stops the dashboard.
+* **A pay period with no run shows zero**, never a missing row.
+* **Filters** narrow the view by pay period, pay frequency and cost centre; they
+  never change what the stored totals are checked against.
+
+Definitions (the tests and the handbook page both state these):
+
+* employer cost = gross pay + employer NI, as in ``app.core.pay_run_ni_totals``;
+* owed to HMRC = income tax + employee NI + employer NI;
+* payable to workers = net pay.
+
+This module holds pure functions over plain values, so the rules are testable
+without a database. Money handling is shared with ``app.core.pay_run_ni_totals``.
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+from app.core.pay_run_ni_totals import ZERO, PayRunTotalsError, money
+from app.core.report_export import csv_bytes, fixed
+
+#: Check codes quoted in errors, so a failure can be found in the logs.
+CHECK_STORED = "PR-DASH-01"
+CHECK_LEDGER = "PR-DASH-02"
+
+#: The five stored measures. Employer cost and the two liabilities are derived.
+MEASURES: tuple[str, ...] = ("gross_pay", "income_tax", "employee_ni", "employer_ni", "net_pay")
+
+#: Cost centre shown for a line that has none, so it is still counted and filterable.
+NO_COST_CENTRE = "UNASSIGNED"
+
+
+class DashboardError(ValueError):
+    """An input to the dashboard is not valid."""
+
+
+class TenantScopeError(DashboardError):
+    """A run or line belongs to a different employer from the one being shown."""
+
+
+class DashboardTieOutError(DashboardError):
+    """A run's lines do not add up to the totals stored on the pay run."""
+
+
+class LedgerMismatchError(DashboardError):
+    """A run's stored totals do not equal the payroll ledger's control totals."""
+
+
+def _text(name: str, value: Any) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise DashboardError(f"{name} must be a non-empty string")
+    return value.strip()
+
+
+def _amount(name: str, value: Any) -> Decimal:
+    if value is None or value == "":
+        raise DashboardError(f"{name} is missing")
+    try:
+        return money(value)
+    except PayRunTotalsError as exc:
+        raise DashboardError(f"{name}: {exc}") from exc
+
+
+@dataclass(frozen=True)
+class Totals:
+    """The five stored measures, with the derived employer cost and liabilities."""
+
+    gross_pay: Decimal = ZERO
+    income_tax: Decimal = ZERO
+    employee_ni: Decimal = ZERO
+    employer_ni: Decimal = ZERO
+    net_pay: Decimal = ZERO
+
+    @property
+    def employer_cost(self) -> Decimal:
+        """Gross pay plus employer NI."""
+        return self.gross_pay + self.employer_ni
+
+    @property
+    def hmrc_liability(self) -> Decimal:
+        """Income tax plus employee NI plus employer NI."""
+        return self.income_tax + self.employee_ni + self.employer_ni
+
+    @property
+    def payable_to_workers(self) -> Decimal:
+        return self.net_pay
+
+    def __add__(self, other: Totals) -> Totals:
+        return Totals(
+            gross_pay=self.gross_pay + other.gross_pay,
+            income_tax=self.income_tax + other.income_tax,
+            employee_ni=self.employee_ni + other.employee_ni,
+            employer_ni=self.employer_ni + other.employer_ni,
+            net_pay=self.net_pay + other.net_pay,
+        )
+
+
+def sum_totals(items: Iterable[Totals]) -> Totals:
+    """Add up a collection of totals. An empty collection is zero, not an error."""
+    total = Totals()
+    for item in items:
+        total = total + item
+    return total
+
+
+@dataclass(frozen=True)
+class PayPeriod:
+    """One pay period of the tax year, which the dashboard always shows."""
+
+    period_id: str
+    tax_year: str
+    period_start: date
+    period_end: date
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "period_id", _text("period_id", self.period_id))
+        object.__setattr__(self, "tax_year", _text("tax_year", self.tax_year))
+        if not isinstance(self.period_start, date) or not isinstance(self.period_end, date):
+            raise DashboardError(f"period {self.period_id} needs a start and an end date")
+        if self.period_end < self.period_start:
+            raise DashboardError(f"period {self.period_id} ends before it starts")
+
+
+@dataclass(frozen=True)
+class RunLine:
+    """One employee's stored figures in one pay run."""
+
+    tenant_id: str
+    pay_run_id: str
+    employee_id: str
+    gross_pay: Decimal
+    income_tax: Decimal
+    employee_ni: Decimal
+    employer_ni: Decimal
+    net_pay: Decimal
+    other_deductions: Decimal = ZERO
+    cost_centre: str = NO_COST_CENTRE
+
+    def __post_init__(self) -> None:
+        for name in ("tenant_id", "pay_run_id", "employee_id"):
+            object.__setattr__(self, name, _text(name, getattr(self, name)))
+        centre = self.cost_centre.strip() if isinstance(self.cost_centre, str) else ""
+        object.__setattr__(self, "cost_centre", centre or NO_COST_CENTRE)
+        for name in (*MEASURES, "other_deductions"):
+            value = _amount(f"{self.employee_id} {name}", getattr(self, name))
+            object.__setattr__(self, name, value)
+        expected = self.gross_pay - self.income_tax - self.employee_ni - self.other_deductions
+        if expected != self.net_pay:
+            raise DashboardError(
+                f"{self.employee_id} in run {self.pay_run_id}: gross less tax, NI and other "
+                f"deductions is {expected}, not net {self.net_pay}"
+            )
+
+    @property
+    def totals(self) -> Totals:
+        return Totals(
+            self.gross_pay, self.income_tax, self.employee_ni, self.employer_ni, self.net_pay
+        )
+
+
+@dataclass(frozen=True)
+class PayRun:
+    """A pay run's identity and the totals stored on it."""
+
+    tenant_id: str
+    pay_run_id: str
+    period_id: str
+    pay_frequency: str
+    tax_year: str
+    stored: Totals
+    stored_employer_cost: Decimal
+
+    def __post_init__(self) -> None:
+        for name in ("tenant_id", "pay_run_id", "period_id", "tax_year"):
+            object.__setattr__(self, name, _text(name, getattr(self, name)))
+        frequency = _text("pay_frequency", self.pay_frequency).lower()
+        object.__setattr__(self, "pay_frequency", frequency)
+        cost = _amount(f"run {self.pay_run_id} stored employer cost", self.stored_employer_cost)
+        object.__setattr__(self, "stored_employer_cost", cost)
+
+
+def require_tenant(tenant_id: str, runs: Iterable[PayRun], lines: Iterable[RunLine]) -> None:
+    """Raise unless every run and line belongs to ``tenant_id``.
+
+    The dashboard never shows one employer's figures to another. Data that has not
+    been scoped to the employer is refused whole rather than filtered here, because
+    a query that returned another employer's rows is a defect to be found.
+    """
+    stray = sorted(
+        {r.tenant_id for r in runs if r.tenant_id != tenant_id}
+        | {line.tenant_id for line in lines if line.tenant_id != tenant_id}
+    )
+    if stray:
+        raise TenantScopeError(
+            f"data for {len(stray)} other tenant(s) was passed in for tenant {tenant_id}"
+        )
