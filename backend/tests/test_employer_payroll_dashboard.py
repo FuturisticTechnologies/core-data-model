@@ -25,6 +25,7 @@ from app.core.employer_payroll_dashboard import (
     RunLine,
     TenantScopeError,
     Totals,
+    reconcile_to_ledger,
     require_tenant,
     sum_totals,
     tie_out_run,
@@ -179,3 +180,34 @@ def test_a_run_with_no_lines_ties_out_only_if_it_stores_zero() -> None:
     stored = Totals(gross_pay=D("1.00"), net_pay=D("1.00"))
     with pytest.raises(DashboardTieOutError):
         tie_out_run(PayRun(TENANT, "R1", "M01", "monthly", TAX_YEAR, stored, D("1.00")), [])
+
+
+def _ledger(run: PayRun) -> dict[str, Decimal]:
+    return {
+        "gross_pay": run.stored.gross_pay,
+        "income_tax": run.stored.income_tax,
+        "employee_ni": run.stored.employee_ni,
+        "employer_ni": run.stored.employer_ni,
+        "net_pay": run.stored.net_pay,
+    }
+
+
+def test_a_run_that_matches_the_ledger_passes() -> None:
+    run = make_run("R1", "M01", [line("R1", "E1", "3000.00", "400.00", "250.00", "300.00")])
+    reconcile_to_ledger(run, _ledger(run))
+
+
+def test_a_ledger_difference_is_refused_naming_the_measure() -> None:
+    run = make_run("R1", "M01", [line("R1", "E1", "3000.00", "400.00", "250.00", "300.00")])
+    ledger = {**_ledger(run), "employee_ni": D("249.99")}
+    with pytest.raises(LedgerMismatchError, match=CHECK_LEDGER) as error:
+        reconcile_to_ledger(run, ledger)
+    assert "employee_ni" in str(error.value) and "income_tax" not in str(error.value)
+
+
+def test_a_measure_missing_from_the_ledger_is_an_error_not_agreement() -> None:
+    run = make_run("R1", "M01", [line("R1", "E1", "3000.00", "400.00", "250.00", "300.00")])
+    ledger = _ledger(run)
+    del ledger["net_pay"]
+    with pytest.raises(LedgerMismatchError, match="no net_pay"):
+        reconcile_to_ledger(run, ledger)

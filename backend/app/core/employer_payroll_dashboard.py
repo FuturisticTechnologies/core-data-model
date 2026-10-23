@@ -241,3 +241,24 @@ def tie_out_run(run: PayRun, lines: Iterable[RunLine]) -> None:
         )
     if problems:
         raise DashboardTieOutError("; ".join(problems))
+
+
+def reconcile_to_ledger(run: PayRun, ledger_totals: Mapping[str, Any]) -> None:
+    """Raise unless the run's stored totals equal the ledger's control totals.
+
+    The ledger supplies its own figure for each of the five measures. A measure it
+    does not supply is an error, so missing evidence cannot pass as agreement.
+    """
+    problems: list[str] = []
+    for name in MEASURES:
+        if name not in ledger_totals:
+            raise LedgerMismatchError(f"ledger evidence for run {run.pay_run_id} has no {name}")
+        ledger = _amount(f"ledger {name} for run {run.pay_run_id}", ledger_totals[name])
+        stored = getattr(run.stored, name)
+        if stored != ledger:
+            problems.append(
+                f"{CHECK_LEDGER} {run.pay_run_id} {name}: run {stored} vs ledger {ledger} "
+                f"(difference {stored - ledger})"
+            )
+    if problems:
+        raise LedgerMismatchError("; ".join(problems))
