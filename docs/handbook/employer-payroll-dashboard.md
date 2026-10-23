@@ -38,3 +38,44 @@ A line whose arithmetic fails (`gross - income tax - employee NI - other
 deductions != net`) is refused, not repaired.
 
 All amounts are `Decimal` to two places, ROUND_HALF_UP; a float is refused.
+
+## 3. The views
+
+| View | Grain | Shows |
+|---|---|---|
+| Per period | One row per pay period of the tax year | The six measures and both liabilities, and which runs fed the period |
+| Year to date, workforce | One row | The same, summed from the start of the tax year to the as-at period |
+| Year to date, per worker | One row per worker | The same, for each worker, ordered by employee id |
+
+The three views are consistent by construction and by test: the period rows up
+to the as-at period add up to the workforce row, and the per-worker rows add up
+to the workforce row.
+
+**As-at period.** Year to date runs to the period chosen in the pay period
+filter. With no filter it runs to the **latest period that has a run**, or to the
+first period if none has.
+
+## 4. Filters
+
+| Filter | Effect |
+|---|---|
+| Pay period | Shows that one period, and moves the year-to-date as-at point to it |
+| Pay frequency | Keeps only runs of that frequency (case-insensitive) |
+| Cost centre | Keeps only the lines in that cost centre. A line with no cost centre is held under `UNASSIGNED`, so it can still be found |
+
+Filters combine. They narrow what is *shown*; they never change what is *checked*:
+the tie-out in §7 is always run on whole runs, before any filter, so a
+cost-centre view cannot hide a run that does not add up.
+
+A worker who moved cost centre during the year is counted under each, and the
+per-worker row lists every cost centre they were paid in.
+
+## 5. Periods with no run show zero
+
+The dashboard is given every pay period of the tax year and shows every one.
+A period with no run is a row of **zeros**, with a run count of `0`, not a
+missing row. A reader can tell "nothing was paid" from "the period fell off the
+report". The same holds when a filter leaves a period with no lines.
+
+Two runs in one period (for example a monthly run and a supplementary run) are
+summed into that period, and both run ids are listed.

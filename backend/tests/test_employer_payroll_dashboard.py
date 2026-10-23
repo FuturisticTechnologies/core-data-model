@@ -19,12 +19,14 @@ from app.core.employer_payroll_dashboard import (
     NO_COST_CENTRE,
     DashboardError,
     DashboardTieOutError,
+    Filters,
     LedgerMismatchError,
     PayPeriod,
     PayRun,
     RunLine,
     TenantScopeError,
     Totals,
+    period_rows,
     reconcile_to_ledger,
     require_tenant,
     sum_totals,
@@ -211,3 +213,50 @@ def test_a_measure_missing_from_the_ledger_is_an_error_not_agreement() -> None:
     del ledger["net_pay"]
     with pytest.raises(LedgerMismatchError, match="no net_pay"):
         reconcile_to_ledger(run, ledger)
+
+
+def tax_year_periods() -> list[PayPeriod]:
+    months = [(2026, m) for m in range(4, 13)] + [(2027, m) for m in range(1, 4)]
+    periods = []
+    for index, (year, month) in enumerate(months, start=1):
+        end_year, end_month = (year + 1, 1) if month == 12 else (year, month + 1)
+        periods.append(
+            PayPeriod(f"M{index:02d}", TAX_YEAR, date(year, month, 6), date(end_year, end_month, 5))
+        )
+    return periods
+
+
+def test_every_period_gets_a_row_and_those_without_a_run_are_zero() -> None:
+    periods = tax_year_periods()
+    run = make_run("R1", "M01", [line("R1", "E1", "3000.00", "400.00", "250.00", "300.00")])
+    lines = {"R1": [line("R1", "E1", "3000.00", "400.00", "250.00", "300.00")]}
+    rows = period_rows(periods, {"M01": [run]}, lines)
+    assert [r.period_id for r in rows] == [f"M{i:02d}" for i in range(1, 13)]
+    assert rows[0].totals.gross_pay == D("3000.00")
+    for row in rows[1:]:
+        assert row.run_ids == ()
+        assert row.totals == Totals()
+
+
+def test_two_runs_in_one_period_are_summed() -> None:
+    periods = tax_year_periods()[:1]
+    a = [line("R1", "E1", "1000.00", "100.00", "50.00", "60.00")]
+    b = [line("R2", "E1", "500.00", "50.00", "25.00", "30.00")]
+    runs = {"M01": [make_run("R2", "M01", b), make_run("R1", "M01", a)]}
+    row = period_rows(periods, runs, {"R1": a, "R2": b})[0]
+    assert row.run_ids == ("R1", "R2")
+    assert row.totals.gross_pay == D("1500.00")
+
+
+def test_a_cost_centre_filter_keeps_only_that_centres_lines() -> None:
+    periods = tax_year_periods()[:1]
+    lines = [
+        line("R1", "E1", "1000.00", "100.00", "50.00", "60.00", centre="CC1"),
+        line("R1", "E2", "400.00", "40.00", "20.00", "24.00", centre="CC2"),
+    ]
+    run = make_run("R1", "M01", lines)
+    row = period_rows(periods, {"M01": [run]}, {"R1": lines}, cost_centre="CC2")[0]
+    assert row.totals.gross_pay == D("400.00")
+    empty = period_rows(periods, {"M01": [run]}, {"R1": lines}, cost_centre="CC9")[0]
+    assert empty.totals == Totals()
+    assert empty.run_ids == ("R1",)

@@ -262,3 +262,72 @@ def reconcile_to_ledger(run: PayRun, ledger_totals: Mapping[str, Any]) -> None:
             )
     if problems:
         raise LedgerMismatchError("; ".join(problems))
+
+
+@dataclass(frozen=True)
+class Filters:
+    """Narrows the view. Any filter left as ``None`` is not applied."""
+
+    period_id: str | None = None
+    pay_frequency: str | None = None
+    cost_centre: str | None = None
+
+
+@dataclass(frozen=True)
+class PeriodRow:
+    """One pay period's row. A period with no run has no run ids and zero totals."""
+
+    period_id: str
+    period_start: date
+    period_end: date
+    run_ids: tuple[str, ...]
+    totals: Totals
+
+
+def _check_periods(tax_year: str, periods: Sequence[PayPeriod]) -> list[PayPeriod]:
+    if not periods:
+        raise DashboardError("at least one pay period is needed")
+    ordered = sorted(periods, key=lambda p: p.period_start)
+    seen: set[str] = set()
+    for period in ordered:
+        if period.tax_year != tax_year:
+            raise DashboardError(
+                f"period {period.period_id} is in tax year {period.tax_year}, not {tax_year}"
+            )
+        if period.period_id in seen:
+            raise DashboardError(f"period {period.period_id} is given twice")
+        seen.add(period.period_id)
+    return ordered
+
+
+def period_rows(
+    periods: Sequence[PayPeriod],
+    runs_by_period: Mapping[str, Sequence[PayRun]],
+    lines_by_run: Mapping[str, Sequence[RunLine]],
+    cost_centre: str | None = None,
+) -> list[PeriodRow]:
+    """One row for every period in ``periods``, in date order, including empty ones.
+
+    ``runs_by_period`` holds only the runs that passed the filters. A cost centre
+    filter keeps only that cost centre's lines. A period that ends up with no
+    lines shows zero.
+    """
+    rows: list[PeriodRow] = []
+    for period in periods:
+        runs = runs_by_period.get(period.period_id, ())
+        lines = [
+            line
+            for run in runs
+            for line in lines_by_run.get(run.pay_run_id, ())
+            if cost_centre is None or line.cost_centre == cost_centre
+        ]
+        rows.append(
+            PeriodRow(
+                period_id=period.period_id,
+                period_start=period.period_start,
+                period_end=period.period_end,
+                run_ids=tuple(sorted(run.pay_run_id for run in runs)),
+                totals=sum_totals(line.totals for line in lines),
+            )
+        )
+    return rows
