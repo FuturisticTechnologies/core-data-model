@@ -331,3 +331,124 @@ def period_rows(
             )
         )
     return rows
+
+
+@dataclass(frozen=True)
+class WorkerYtd:
+    """One worker's year-to-date position."""
+
+    employee_id: str
+    cost_centres: tuple[str, ...]
+    totals: Totals
+
+
+@dataclass(frozen=True)
+class Dashboard:
+    """The dashboard for one employer and tax year."""
+
+    tenant_id: str
+    tax_year: str
+    filters: Filters
+    as_at_period_id: str
+    periods: tuple[PeriodRow, ...]
+    ytd: Totals
+    workers: tuple[WorkerYtd, ...]
+    ledger_checked: bool
+
+
+def build_dashboard(
+    tenant_id: str,
+    tax_year: str,
+    periods: Sequence[PayPeriod],
+    runs: Iterable[PayRun],
+    lines: Iterable[RunLine],
+    *,
+    filters: Filters | None = None,
+    ledger_totals: Mapping[str, Mapping[str, Any]] | None = None,
+) -> Dashboard:
+    """Build the dashboard for ``tenant_id`` and ``tax_year``.
+
+    ``periods`` is every pay period of the year, so periods with no run still
+    appear, as zero. Year to date is as at the filtered period, or otherwise the
+    latest period that has a run (the first period if none has).
+
+    Raises if any run or line belongs to another employer, if a run's lines do not
+    add up to its stored totals, or if ``ledger_totals`` is given and a run does
+    not tie to it. ``ledger_totals`` is keyed by pay run id and must cover every run.
+    """
+    tenant_id = _text("tenant_id", tenant_id)
+    filters = filters or Filters()
+    ordered = _check_periods(tax_year, periods)
+    period_ids = {p.period_id for p in ordered}
+    run_list, line_list = list(runs), list(lines)
+    require_tenant(tenant_id, run_list, line_list)
+
+    runs_by_id: dict[str, PayRun] = {}
+    for run in run_list:
+        if run.pay_run_id in runs_by_id:
+            raise DashboardError(f"run {run.pay_run_id} is given twice")
+        if run.tax_year != tax_year:
+            raise DashboardError(
+                f"run {run.pay_run_id} is in tax year {run.tax_year}, not {tax_year}"
+            )
+        if run.period_id not in period_ids:
+            raise DashboardError(f"run {run.pay_run_id} is in unknown period {run.period_id}")
+        runs_by_id[run.pay_run_id] = run
+
+    lines_by_run: dict[str, list[RunLine]] = defaultdict(list)
+    for line in line_list:
+        if line.pay_run_id not in runs_by_id:
+            raise DashboardError(f"line for {line.employee_id} is in unknown run {line.pay_run_id}")
+        lines_by_run[line.pay_run_id].append(line)
+
+    for run in runs_by_id.values():
+        tie_out_run(run, lines_by_run.get(run.pay_run_id, []))
+        if ledger_totals is not None:
+            if run.pay_run_id not in ledger_totals:
+                raise LedgerMismatchError(f"no ledger evidence for run {run.pay_run_id}")
+            reconcile_to_ledger(run, ledger_totals[run.pay_run_id])
+
+    if filters.period_id is not None and filters.period_id not in period_ids:
+        raise DashboardError(f"unknown pay period {filters.period_id}")
+    wanted = filters.pay_frequency.strip().lower() if filters.pay_frequency else None
+    runs_by_period: dict[str, list[PayRun]] = defaultdict(list)
+    for run in runs_by_id.values():
+        if wanted is None or run.pay_frequency == wanted:
+            runs_by_period[run.period_id].append(run)
+
+    if filters.period_id is not None:
+        as_at = next(p for p in ordered if p.period_id == filters.period_id)
+    else:
+        with_runs = [p for p in ordered if runs_by_period.get(p.period_id)]
+        as_at = ordered[-1]
+
+    rows = period_rows(ordered, runs_by_period, lines_by_run, filters.cost_centre)
+    shown = [r for r in rows if filters.period_id is None or r.period_id == filters.period_id]
+    to_date = [r for r in rows if r.period_start <= as_at.period_start]
+
+    worker_totals: dict[str, Totals] = {}
+    worker_centres: dict[str, set[str]] = defaultdict(set)
+    year_to_date = {r.period_id for r in to_date}
+    for period_id in year_to_date:
+        for run in runs_by_period.get(period_id, ()):
+            for line in lines_by_run.get(run.pay_run_id, ()):
+                if filters.cost_centre is not None and line.cost_centre != filters.cost_centre:
+                    continue
+                worker_totals[line.employee_id] = (
+                    worker_totals.get(line.employee_id, Totals()) + line.totals
+                )
+                worker_centres[line.employee_id].add(line.cost_centre)
+
+    return Dashboard(
+        tenant_id=tenant_id,
+        tax_year=tax_year,
+        filters=filters,
+        as_at_period_id=as_at.period_id,
+        periods=tuple(shown),
+        ytd=sum_totals(r.totals for r in to_date),
+        workers=tuple(
+            WorkerYtd(employee, tuple(sorted(worker_centres[employee])), totals)
+            for employee, totals in sorted(worker_totals.items())
+        ),
+        ledger_checked=ledger_totals is not None,
+    )

@@ -79,3 +79,34 @@ report". The same holds when a filter leaves a period with no lines.
 
 Two runs in one period (for example a monthly run and a supplementary run) are
 summed into that period, and both run ids are listed.
+
+## 6. Tenant scoping
+
+Every run and every line carries its `tenant_id`, and the dashboard is built for
+one tenant. If **any** run or line belongs to another employer, the dashboard
+refuses to build at all and reports how many other tenants' records it was
+given. It does not drop the stray rows and carry on.
+
+That is deliberate. Row-level security in the database is the first line of
+defence; this is the second. A stray row means a query was not scoped, and the
+right response to that is an error somebody sees, not a quietly correct total
+that hides a leak.
+
+Every row of the export also names the tenant and tax year, so a file shows whose
+figures it holds.
+
+## 7. Tie-out
+
+Two checks, both run before any figure is shown:
+
+| Check | Code | Rule |
+|---|---|---|
+| Stored run totals | `PR-DASH-01` | For every run, the sum of its lines equals each stored run total (the five measures and employer cost), to the penny |
+| Ledger evidence | `PR-DASH-02` | When ledger control totals are supplied, each run's stored totals equal the ledger's for all five measures |
+
+The ledger is optional input, but when given it must cover **every run** and
+every measure: a run or measure the ledger does not supply is an error, so
+missing evidence cannot pass as agreement. A dashboard that has been checked
+against the ledger says so (`ledger_checked`).
+
+A failure names the run, the measure and both figures.

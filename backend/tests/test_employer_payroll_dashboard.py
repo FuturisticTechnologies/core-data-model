@@ -17,6 +17,7 @@ from app.core.employer_payroll_dashboard import (
     CHECK_LEDGER,
     CHECK_STORED,
     NO_COST_CENTRE,
+    Dashboard,
     DashboardError,
     DashboardTieOutError,
     Filters,
@@ -26,6 +27,7 @@ from app.core.employer_payroll_dashboard import (
     RunLine,
     TenantScopeError,
     Totals,
+    build_dashboard,
     period_rows,
     reconcile_to_ledger,
     require_tenant,
@@ -260,3 +262,92 @@ def test_a_cost_centre_filter_keeps_only_that_centres_lines() -> None:
     empty = period_rows(periods, {"M01": [run]}, {"R1": lines}, cost_centre="CC9")[0]
     assert empty.totals == Totals()
     assert empty.run_ids == ("R1",)
+
+
+def scenario() -> tuple[list[PayRun], list[RunLine]]:
+    """Three monthly runs (M01 to M03), plus a weekly run in M02. M04 onwards have no run."""
+    r1 = [
+        line("R1", "E1", "3000.00", "400.00", "250.00", "300.00"),
+        line("R1", "E2", "2000.00", "200.00", "150.00", "180.00"),
+        line("R1", "E3", "2500.00", "300.00", "200.00", "240.00", centre="CC2"),
+    ]
+    r2 = [
+        line("R2", "E1", "3000.00", "400.00", "250.00", "300.00", other="100.00"),
+        line("R2", "E2", "2000.00", "200.00", "150.00", "180.00"),
+        line("R2", "E3", "2500.00", "300.00", "200.00", "240.00", centre="CC2"),
+    ]
+    r3 = [
+        line("R3", "E1", "3000.00", "400.00", "250.00", "300.00"),
+        line("R3", "E2", "2000.00", "200.00", "150.00", "180.00"),
+    ]
+    rw = [line("RW", "E4", "500.00", "40.00", "30.00", "35.00", centre="CC3")]
+    runs = [
+        make_run("R1", "M01", r1),
+        make_run("R2", "M02", r2),
+        make_run("RW", "M02", rw, frequency="weekly"),
+        make_run("R3", "M03", r3),
+    ]
+    return runs, [*r1, *r2, *r3, *rw]
+
+
+def dashboard(filters: Filters | None = None, **kwargs: object) -> Dashboard:
+    runs, lines = scenario()
+    return build_dashboard(
+        TENANT,
+        TAX_YEAR,
+        tax_year_periods(),
+        runs,
+        lines,
+        filters=filters,
+        **kwargs,  # type: ignore[arg-type]
+    )
+
+
+def test_all_twelve_periods_are_shown_and_empty_ones_are_zero() -> None:
+    result = dashboard()
+    assert len(result.periods) == 12
+    assert result.periods[3].period_id == "M04"
+    assert result.periods[3].totals == Totals()
+    assert result.periods[3].run_ids == ()
+
+
+def test_period_totals_workers_and_year_to_date_all_agree() -> None:
+    result = dashboard()
+    assert sum_totals(p.totals for p in result.periods) == result.ytd
+    assert sum_totals(w.totals for w in result.workers) == result.ytd
+
+
+def test_year_to_date_per_worker() -> None:
+    workers = {w.employee_id: w for w in dashboard().workers}
+    assert sorted(workers) == ["E1", "E2", "E3", "E4"]
+    assert workers["E1"].totals.gross_pay == D("9000.00")
+    assert workers["E1"].totals.net_pay == D("6950.00")
+    assert workers["E3"].totals.gross_pay == D("5000.00")
+    assert workers["E3"].cost_centres == ("CC2",)
+
+
+def test_a_period_with_two_runs_lists_both() -> None:
+    assert dashboard().periods[1].run_ids == ("R2", "RW")
+
+
+def test_another_tenants_run_is_refused() -> None:
+    runs, lines = scenario()
+    runs.append(make_run("RX", "M01", [], tenant=OTHER_TENANT))
+    with pytest.raises(TenantScopeError):
+        build_dashboard(TENANT, TAX_YEAR, tax_year_periods(), runs, lines)
+
+
+def test_a_run_that_does_not_tie_stops_the_dashboard_even_under_a_filter() -> None:
+    runs, lines = scenario()
+    lines[0] = line("R1", "E1", "3001.00", "400.00", "250.00", "300.00")
+    with pytest.raises(DashboardTieOutError, match="R1 gross_pay"):
+        build_dashboard(
+            TENANT, TAX_YEAR, tax_year_periods(), runs, lines, filters=Filters(cost_centre="CC2")
+        )
+
+
+def test_a_year_with_no_runs_is_twelve_zero_rows() -> None:
+    result = build_dashboard(TENANT, TAX_YEAR, tax_year_periods(), [], [])
+    assert len(result.periods) == 12
+    assert all(p.totals == Totals() for p in result.periods)
+    assert result.ytd == Totals()
