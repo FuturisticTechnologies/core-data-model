@@ -351,3 +351,37 @@ def test_a_year_with_no_runs_is_twelve_zero_rows() -> None:
     assert len(result.periods) == 12
     assert all(p.totals == Totals() for p in result.periods)
     assert result.ytd == Totals()
+
+
+def test_period_filter_shows_one_period_and_year_to_date_as_at_it() -> None:
+    result = dashboard(Filters(period_id="M02"))
+    assert [p.period_id for p in result.periods] == ["M02"]
+    assert result.as_at_period_id == "M02"
+    assert result.ytd.gross_pay == D("15500.00")
+    assert result.periods[0].totals.gross_pay == D("8000.00")
+
+
+def test_pay_frequency_filter_leaves_out_other_frequency_runs() -> None:
+    result = dashboard(Filters(pay_frequency="Monthly"))
+    assert result.ytd.gross_pay == D("20000.00")
+    assert result.periods[1].run_ids == ("R2",)
+    assert "E4" not in {w.employee_id for w in result.workers}
+
+
+def test_cost_centre_filter_narrows_every_view() -> None:
+    result = dashboard(Filters(cost_centre="CC1"))
+    assert result.ytd.gross_pay == D("15000.00")
+    assert result.ytd.employer_ni == D("1440.00")
+    assert result.ytd.net_pay == D("11900.00")
+    assert {w.employee_id for w in result.workers} == {"E1", "E2"}
+    assert sum_totals(p.totals for p in result.periods) == result.ytd
+
+
+def test_filters_combine() -> None:
+    result = dashboard(Filters(cost_centre="CC1", pay_frequency="monthly", period_id="M01"))
+    assert result.ytd.gross_pay == D("5000.00")
+
+
+def test_an_unknown_pay_period_filter_is_an_error() -> None:
+    with pytest.raises(DashboardError, match="unknown pay period M99"):
+        dashboard(Filters(period_id="M99"))
