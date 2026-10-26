@@ -385,3 +385,28 @@ def test_filters_combine() -> None:
 def test_an_unknown_pay_period_filter_is_an_error() -> None:
     with pytest.raises(DashboardError, match="unknown pay period M99"):
         dashboard(Filters(period_id="M99"))
+
+
+def test_ledger_evidence_must_cover_every_run() -> None:
+    runs, lines = scenario()
+    ledger = {run.pay_run_id: _ledger(run) for run in runs if run.pay_run_id != "R3"}
+    with pytest.raises(LedgerMismatchError, match="no ledger evidence for run R3"):
+        build_dashboard(TENANT, TAX_YEAR, tax_year_periods(), runs, lines, ledger_totals=ledger)
+
+
+def test_a_dashboard_that_ties_to_the_ledger_says_so() -> None:
+    runs, lines = scenario()
+    ledger = {run.pay_run_id: _ledger(run) for run in runs}
+    checked = build_dashboard(
+        TENANT, TAX_YEAR, tax_year_periods(), runs, lines, ledger_totals=ledger
+    )
+    assert checked.ledger_checked
+    assert not dashboard().ledger_checked
+
+
+def test_a_ledger_difference_stops_the_dashboard() -> None:
+    runs, lines = scenario()
+    ledger = {run.pay_run_id: _ledger(run) for run in runs}
+    ledger["R2"]["net_pay"] += D("0.01")
+    with pytest.raises(LedgerMismatchError, match="R2 net_pay"):
+        build_dashboard(TENANT, TAX_YEAR, tax_year_periods(), runs, lines, ledger_totals=ledger)
