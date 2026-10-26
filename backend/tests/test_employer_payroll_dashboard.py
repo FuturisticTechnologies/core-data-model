@@ -410,3 +410,27 @@ def test_a_ledger_difference_stops_the_dashboard() -> None:
     ledger["R2"]["net_pay"] += D("0.01")
     with pytest.raises(LedgerMismatchError, match="R2 net_pay"):
         build_dashboard(TENANT, TAX_YEAR, tax_year_periods(), runs, lines, ledger_totals=ledger)
+
+
+def test_run_in_another_tax_year_or_unknown_period_is_refused() -> None:
+    runs, lines = scenario()
+    odd = make_run("RZ", "M01", [], tax_year="2025/26")
+    with pytest.raises(DashboardError, match="tax year 2025/26"):
+        build_dashboard(TENANT, TAX_YEAR, tax_year_periods(), [*runs, odd], lines)
+    lost = make_run("RZ", "M99", [])
+    with pytest.raises(DashboardError, match="unknown period M99"):
+        build_dashboard(TENANT, TAX_YEAR, tax_year_periods(), [*runs, lost], lines)
+
+
+def test_duplicate_run_and_orphan_line_are_refused() -> None:
+    runs, lines = scenario()
+    with pytest.raises(DashboardError, match="given twice"):
+        build_dashboard(TENANT, TAX_YEAR, tax_year_periods(), [*runs, runs[0]], lines)
+    with pytest.raises(DashboardError, match="unknown run R404"):
+        build_dashboard(
+            TENANT,
+            TAX_YEAR,
+            tax_year_periods(),
+            runs,
+            [*lines, line("R404", "E1", "1.00", "0", "0", "0")],
+        )
