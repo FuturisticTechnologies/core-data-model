@@ -16,6 +16,7 @@ import pytest
 from app.core.employer_payroll_dashboard import (
     CHECK_LEDGER,
     CHECK_STORED,
+    EXPORT_COLUMNS,
     NO_COST_CENTRE,
     Dashboard,
     DashboardError,
@@ -28,6 +29,8 @@ from app.core.employer_payroll_dashboard import (
     TenantScopeError,
     Totals,
     build_dashboard,
+    export_csv,
+    export_rows,
     period_rows,
     reconcile_to_ledger,
     require_tenant,
@@ -434,3 +437,26 @@ def test_duplicate_run_and_orphan_line_are_refused() -> None:
             runs,
             [*lines, line("R404", "E1", "1.00", "0", "0", "0")],
         )
+
+
+def test_export_has_the_columns_in_order_and_a_bom() -> None:
+    data = export_csv(dashboard())
+    assert data.startswith(b"\xef\xbb\xbf")
+    header = next(csv.reader(data.decode("utf-8-sig").splitlines()))
+    assert tuple(header) == EXPORT_COLUMNS
+
+
+def test_export_rows_are_periods_then_the_year_to_date_then_workers() -> None:
+    rows = export_rows(dashboard())
+    assert [r["row_type"] for r in rows] == ["period"] * 12 + ["ytd_total"] + ["ytd_worker"] * 4
+
+
+def test_every_export_row_names_the_tenant_and_tax_year() -> None:
+    for row in export_rows(dashboard()):
+        assert row["tenant_id"] == TENANT and row["tax_year"] == TAX_YEAR
+
+
+def test_an_empty_period_is_a_row_of_zeros_not_blanks() -> None:
+    row = export_rows(dashboard())[3]
+    assert row["period_id"] == "M04" and row["run_count"] == "0"
+    assert row["gross_pay"] == "0.00" and row["hmrc_liability"] == "0.00"

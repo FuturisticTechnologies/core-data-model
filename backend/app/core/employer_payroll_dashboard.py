@@ -452,3 +452,109 @@ def build_dashboard(
         ),
         ledger_checked=ledger_totals is not None,
     )
+
+
+EXPORT_COLUMNS: tuple[str, ...] = (
+    "row_type",
+    "tenant_id",
+    "tax_year",
+    "period_id",
+    "period_start",
+    "period_end",
+    "employee_id",
+    "cost_centres",
+    "run_count",
+    "gross_pay",
+    "income_tax",
+    "employee_ni",
+    "employer_ni",
+    "net_pay",
+    "employer_cost",
+    "hmrc_liability",
+    "payable_to_workers",
+)
+
+
+def _figures(totals: Totals) -> dict[str, str]:
+    return {
+        "gross_pay": fixed(totals.gross_pay),
+        "income_tax": fixed(totals.income_tax),
+        "employee_ni": fixed(totals.employee_ni),
+        "employer_ni": fixed(totals.employer_ni),
+        "net_pay": fixed(totals.net_pay),
+        "employer_cost": fixed(totals.employer_cost),
+        "hmrc_liability": fixed(totals.hmrc_liability),
+        "payable_to_workers": fixed(totals.payable_to_workers),
+    }
+
+
+def export_rows(dashboard: Dashboard) -> list[dict[str, str]]:
+    """One row per shown period, then the year-to-date total, then one row per worker.
+
+    Every row carries the tenant and tax year, so a file stands on its own as
+    evidence. A period with no run is a row of zeros with ``run_count`` ``0``.
+    """
+    base = {"tenant_id": dashboard.tenant_id, "tax_year": dashboard.tax_year}
+    rows: list[dict[str, str]] = []
+    for period in dashboard.periods:
+        rows.append(
+            {
+                **base,
+                "row_type": "period",
+                "period_id": period.period_id,
+                "period_start": period.period_start.isoformat(),
+                "period_end": period.period_end.isoformat(),
+                "run_count": str(len(period.run_ids)),
+                **_figures(period.totals),
+            }
+        )
+    rows.append(
+        {**base, "row_type": "ytd_total", "period_id": dashboard.as_at_period_id}
+        | _figures(dashboard.ytd)
+    )
+    for worker in dashboard.workers:
+        rows.append(
+            {
+                **base,
+                "row_type": "ytd_worker",
+                "period_id": dashboard.as_at_period_id,
+                "employee_id": worker.employee_id,
+                "cost_centres": ";".join(worker.cost_centres),
+                **_figures(worker.totals),
+            }
+        )
+    return rows
+
+
+def export_csv(dashboard: Dashboard) -> bytes:
+    """The dashboard as the finance CSV (UTF-8 with BOM, every field quoted)."""
+    return csv_bytes(EXPORT_COLUMNS, export_rows(dashboard))
+
+
+__all__ = [
+    "CHECK_LEDGER",
+    "CHECK_STORED",
+    "EXPORT_COLUMNS",
+    "MEASURES",
+    "NO_COST_CENTRE",
+    "Dashboard",
+    "DashboardError",
+    "DashboardTieOutError",
+    "Filters",
+    "LedgerMismatchError",
+    "PayPeriod",
+    "PayRun",
+    "PeriodRow",
+    "RunLine",
+    "TenantScopeError",
+    "Totals",
+    "WorkerYtd",
+    "build_dashboard",
+    "export_csv",
+    "export_rows",
+    "period_rows",
+    "reconcile_to_ledger",
+    "require_tenant",
+    "sum_totals",
+    "tie_out_run",
+]
