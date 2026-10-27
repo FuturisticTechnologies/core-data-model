@@ -31,6 +31,9 @@ changes.
 | [Pension reconciliation export (columns)](./pension-reconciliation-columns.csv) | Data Analyst | M9 |
 | [Pension reconciliation export example (CSV)](./pension-reconciliation-example.csv) | Data Analyst | M9 |
 | [Statutory pay and pension data classification (CSV)](./statutory-pension-data-classification.csv) | Data Analyst | M8 |
+| [Employer payroll summary and YTD dashboard](./employer-payroll-dashboard.md) | Data Analyst | M10 |
+| [Employer dashboard export (columns)](./employer-payroll-dashboard-columns.csv) | Data Analyst | M10 |
+| [Employer dashboard export example (CSV)](./employer-payroll-dashboard-example.csv) | Data Analyst | M10 |
 
 Add a row when you add a document. If a handbook page and a numbered
 deliverable disagree, the deliverable is the contract and the handbook is

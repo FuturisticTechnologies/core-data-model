@@ -110,3 +110,54 @@ missing evidence cannot pass as agreement. A dashboard that has been checked
 against the ledger says so (`ledger_checked`).
 
 A failure names the run, the measure and both figures.
+
+## 8. Export
+
+A CSV in the shared finance formatting (`app/core/report_export.py`): UTF-8
+**with a byte-order mark**, every field quoted, LF line ends, two-place money, and
+an empty cell where a figure does not apply.
+
+Rows, in order:
+
+1. `period` - one per shown period, including the empty ones;
+2. `ytd_total` - the workforce year to date, as at the as-at period;
+3. `ytd_worker` - one per worker, ordered by employee id.
+
+## 9. Suggested layout
+
+For whoever builds the screen. The numbers above are the contract; this is how
+they are meant to read.
+
+| Area | Content |
+|---|---|
+| Header tiles | Year-to-date gross pay, employer cost, owed to HMRC, payable to workers |
+| Period table | One row per pay period, the six measures and both liabilities; empty periods in the same table, in zeros |
+| Liabilities | Owed to HMRC and payable to workers by period, side by side |
+| Worker table | Year to date per worker, sortable, with the cost centre |
+| Filter bar | Pay period, pay frequency, cost centre |
+
+Tiles and tables read the same figures, so a tile and the table beneath it cannot
+disagree.
+
+## 10. Known gaps
+
+1. **"Owed to HMRC" is the gross PAYE liability.** It is income tax plus both NI
+   amounts. It does not net off statutory pay recoveries or the employment
+   allowance, and does not include student loan deductions, CIS, or the
+   apprenticeship levy. It also carries no due date.
+2. **Other deductions are not itemised.** They are one figure, so the net
+   arithmetic is checked but pension and student loan cannot be shown apart.
+3. **Pay periods come from the caller.** The pay calendar is not modelled here.
+4. **No pay run tables yet.** The inputs are plain values. Neither
+   `pay_runs.income_tax_total` nor a per-line cost centre exists as a column yet.
+5. **One tax year at a time.** A run from another tax year is refused.
+6. **Ledger evidence is passed in.** This module does not read the ledger.
+7. **No screen.** This defines the data and the layout; building the page is
+   separate work.
+
+## 11. Acceptance
+
+- Every total ties to the stored pay run totals and the ledger evidence.
+- A user of one employer sees only that employer's figures.
+- Pay periods with no run show zero, not a missing row.
+- Filters for pay period, pay frequency and cost centre are supported.
