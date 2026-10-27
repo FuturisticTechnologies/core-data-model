@@ -420,7 +420,7 @@ def build_dashboard(
         as_at = next(p for p in ordered if p.period_id == filters.period_id)
     else:
         with_runs = [p for p in ordered if runs_by_period.get(p.period_id)]
-        as_at = ordered[-1]
+        as_at = with_runs[-1] if with_runs else ordered[0]
 
     rows = period_rows(ordered, runs_by_period, lines_by_run, filters.cost_centre)
     shown = [r for r in rows if filters.period_id is None or r.period_id == filters.period_id]

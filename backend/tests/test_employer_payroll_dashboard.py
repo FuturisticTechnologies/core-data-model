@@ -460,3 +460,32 @@ def test_an_empty_period_is_a_row_of_zeros_not_blanks() -> None:
     row = export_rows(dashboard())[3]
     assert row["period_id"] == "M04" and row["run_count"] == "0"
     assert row["gross_pay"] == "0.00" and row["hmrc_liability"] == "0.00"
+
+
+def test_year_to_date_is_as_at_the_latest_period_with_a_run() -> None:
+    result = dashboard()
+    assert result.as_at_period_id == "M03"
+    assert result.ytd.gross_pay == D("20500.00")
+    assert result.ytd.income_tax == D("2440.00")
+    assert result.ytd.employee_ni == D("1630.00")
+    assert result.ytd.employer_ni == D("1955.00")
+    assert result.ytd.net_pay == D("16330.00")
+    assert result.ytd.employer_cost == D("22455.00")
+    assert result.ytd.hmrc_liability == D("6025.00")
+    assert result.ytd.payable_to_workers == D("16330.00")
+
+
+def test_a_frequency_with_no_runs_shows_zero_everywhere() -> None:
+    result = dashboard(Filters(pay_frequency="fortnightly"))
+    assert result.ytd == Totals()
+    assert result.workers == ()
+    assert len(result.periods) == 12
+    assert result.as_at_period_id == "M01"
+
+
+def test_export_year_to_date_row_carries_the_liabilities() -> None:
+    row = export_rows(dashboard())[12]
+    assert row["row_type"] == "ytd_total" and row["period_id"] == "M03"
+    assert row["employer_cost"] == "22455.00"
+    assert row["hmrc_liability"] == "6025.00"
+    assert row["payable_to_workers"] == "16330.00"
