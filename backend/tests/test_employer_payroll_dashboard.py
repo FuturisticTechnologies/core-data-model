@@ -489,3 +489,26 @@ def test_export_year_to_date_row_carries_the_liabilities() -> None:
     assert row["employer_cost"] == "22455.00"
     assert row["hmrc_liability"] == "6025.00"
     assert row["payable_to_workers"] == "16330.00"
+
+
+ROOT = Path(__file__).resolve().parents[2]
+COLUMNS_FILE = ROOT / "docs" / "handbook" / "employer-payroll-dashboard-columns.csv"
+EXAMPLE_FILE = ROOT / "docs" / "handbook" / "employer-payroll-dashboard-example.csv"
+
+
+def example_bytes() -> bytes:
+    """The worked example: the dashboard for the scenario as at period M03."""
+    return export_csv(dashboard())
+
+
+def test_columns_file_matches_the_export_columns() -> None:
+    with COLUMNS_FILE.open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert [r["column"] for r in rows] == list(EXPORT_COLUMNS)
+    assert [int(r["position"]) for r in rows] == list(range(1, len(EXPORT_COLUMNS) + 1))
+
+
+def test_worked_example_is_what_the_dashboard_produces() -> None:
+    text = EXAMPLE_FILE.read_bytes().decode("utf-8-sig")
+    expected = "\n".join(text.splitlines()) + "\n"
+    assert example_bytes().decode("utf-8-sig") == expected
