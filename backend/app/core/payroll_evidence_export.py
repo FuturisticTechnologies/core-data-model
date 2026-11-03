@@ -234,3 +234,70 @@ class RunEvidence:
     @property
     def currency(self) -> str:
         return self.lines[0].currency if self.lines else "GBP"
+
+
+@dataclass(frozen=True)
+class Control:
+    """The control row's figures: sums of the employee rows, from the lines."""
+
+    gross_pay: Decimal
+    total_deductions: Decimal
+    net_pay: Decimal
+    employer_ni: Decimal
+    employee_count: int
+    statutory_pay: Decimal | None
+    employee_pension: Decimal | None
+    employer_pension: Decimal | None
+
+
+def _sum(run: RunEvidence, name: str) -> Decimal:
+    return money(sum((getattr(line, name) for line in run.lines), ZERO))
+
+
+def control_for(run: RunEvidence) -> Control:
+    """Sum the employee rows. An optional column is summed only if it is available."""
+    return Control(
+        gross_pay=_sum(run, "gross_pay"),
+        total_deductions=_sum(run, "total_deductions"),
+        net_pay=_sum(run, "net_pay"),
+        employer_ni=_sum(run, "employer_ni"),
+        employee_count=len(run.lines),
+        statutory_pay=_sum(run, "statutory_pay") if run.has("statutory_pay") else None,
+        employee_pension=_sum(run, "employee_pension") if run.has("employee_pension") else None,
+        employer_pension=_sum(run, "employer_pension") if run.has("employer_pension") else None,
+    )
+
+
+def tie_back(run: RunEvidence) -> Control:
+    """Return the control figures, or raise if any sum disagrees with its stored total.
+
+    Every pair is checked and every disagreement is named in the error, so the
+    cause is found in one pass.
+    """
+    control = control_for(run)
+    header = run.header
+    pairs = (
+        ("gross_pay", control.gross_pay, "stored_gross_pay", header.stored_gross_pay),
+        (
+            "total_deductions",
+            control.total_deductions,
+            "stored_total_deductions",
+            header.stored_total_deductions,
+        ),
+        ("net_pay", control.net_pay, "stored_net_pay", header.stored_net_pay),
+        ("employer_ni", control.employer_ni, "stored_employer_ni", header.stored_employer_ni),
+        (
+            "employee_count",
+            control.employee_count,
+            "stored_employee_count",
+            header.stored_employee_count,
+        ),
+    )
+    problems = [
+        f"{CHECK_TIE_BACK} run {header.pay_run_id}: {name} {summed} vs {stored_name} {stored}"
+        for name, summed, stored_name, stored in pairs
+        if summed != stored
+    ]
+    if problems:
+        raise EvidenceTieBackError("; ".join(problems))
+    return control

@@ -24,6 +24,8 @@ from app.core.payroll_evidence_export import (
     RunEvidence,
     RunHeader,
     TenantScopeError,
+    control_for,
+    tie_back,
 )
 
 TENANT = "T-1"
@@ -250,3 +252,78 @@ def test_optional_columns_are_available_only_when_every_line_has_them() -> None:
         ],
     )
     assert full.has("statutory_pay") and full.has("employee_pension")
+
+
+def test_control_sums_the_employee_rows() -> None:
+    control = control_for(make_run("R-1", two_employees()))
+    assert control.gross_pay == D("4300.00")
+    assert control.total_deductions == D("770.50")
+    assert control.net_pay == D("3529.50")
+    assert control.employer_ni == D("515.40")
+    assert control.employee_count == 2
+
+
+def test_control_leaves_unavailable_columns_empty_not_zero() -> None:
+    control = control_for(make_run("R-1", two_employees()))
+    assert control.statutory_pay is None
+    assert control.employee_pension is None and control.employer_pension is None
+
+
+def test_control_sums_optional_columns_when_available() -> None:
+    lines = [
+        line(
+            "R-1", "E1", "100.00", "10.00",
+            statutory="40.00", employee_pension="5.00", employer_pension="7.50",
+        ),
+        line(
+            "R-1", "E2", "200.00", "20.00",
+            statutory="0.00", employee_pension="10.00", employer_pension="15.00",
+        ),
+    ]
+    control = control_for(make_run("R-1", lines))
+    assert control.statutory_pay == D("40.00")
+    assert control.employee_pension == D("15.00")
+    assert control.employer_pension == D("22.50")
+
+
+def test_a_run_that_ties_back_returns_its_control() -> None:
+    assert tie_back(make_run("R-1", two_employees())).employee_count == 2
+
+
+def test_a_run_with_no_employees_ties_back_only_to_zero_totals() -> None:
+    assert tie_back(make_run("R-1", [])).employee_count == 0
+    with pytest.raises(EvidenceTieBackError):
+        tie_back(RunEvidence(header(gross="1.00", net="1.00", count=0), ()))
+
+
+@pytest.mark.parametrize(
+    ("override", "column", "stored_column"),
+    [
+        ({"gross": "4300.01"}, "gross_pay", "stored_gross_pay"),
+        ({"deductions": "770.49"}, "total_deductions", "stored_total_deductions"),
+        ({"net": "3529.51"}, "net_pay", "stored_net_pay"),
+        ({"employer_ni": "515.41"}, "employer_ni", "stored_employer_ni"),
+        ({"count": 3}, "employee_count", "stored_employee_count"),
+    ],
+)
+def test_each_pair_that_disagrees_stops_the_export(
+    override: dict[str, object], column: str, stored_column: str
+) -> None:
+    base = {
+        "gross": "4300.00", "deductions": "770.50", "net": "3529.50",
+        "employer_ni": "515.40", "count": 2,
+    }
+    run = RunEvidence(header(**{**base, **override}), tuple(two_employees()))  # type: ignore[arg-type]
+    with pytest.raises(EvidenceTieBackError, match=CHECK_TIE_BACK) as error:
+        tie_back(run)
+    assert f"{column} " in str(error.value) and stored_column in str(error.value)
+
+
+def test_every_disagreeing_pair_is_named_in_one_error() -> None:
+    run = RunEvidence(header(gross="1.00", net="1.00", count=9), tuple(two_employees()))
+    with pytest.raises(EvidenceTieBackError) as caught:
+        tie_back(run)
+    message = str(caught.value)
+    for stored_column in ("stored_gross_pay", "stored_total_deductions", "stored_net_pay"):
+        assert stored_column in message
+    assert "stored_employee_count" in message

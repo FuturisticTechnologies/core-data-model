@@ -45,3 +45,40 @@ That closes the first known gap in SNOV-363 section 8. `stored_employer_ni` is
 
 Cells that do not apply to a row type are empty, never `0`, so an empty cell and a
 real zero cannot be confused.
+
+## 3. Evidence columns
+
+Each employee row says which tax code, NI category and NI thresholds were applied
+and **where each came from**. The point is that a figure can be traced to the
+reason it was used.
+
+| Columns | Content | Source vocabulary |
+|---|---|---|
+| `tax_code`, `tax_code_source`, `tax_code_source_reference` | The tax code applied, upper-cased, and checked against the tax code pattern | `P45`, `P6_P9_NOTICE` or `MANUAL`, as in [tax code history](./tax-code-history.md). The reference (a notice reference, say) is optional |
+| `ni_category`, `ni_category_source` | The NI category letter, checked against the catalogue ([NI categories](./ni-category-catalog.md)) | Free text, required. The example uses `EMPLOYEE_RECORD` |
+| `ni_primary_threshold`, `ni_secondary_threshold`, `ni_upper_earnings_limit`, `ni_thresholds_source` | The thresholds applied for the pay period, each positive | A reference data code, for example `NI_2026_27`; see [NI reference data](./ni-reference-data.md) |
+
+A line missing any of these is refused. An export with a blank source is evidence
+of nothing.
+
+A test checks that the thresholds in the worked example equal the reference data
+in force on the payment date, so an example cannot quote figures the platform
+would not have used.
+
+## 4. Statutory payment and pension columns
+
+`statutory_pay`, `employee_pension` and `employer_pension` are included from the
+start and stay **empty** until M8 and M9 data is available.
+
+For one pay run they are **all or nothing**:
+
+- given for every employee: the cells are filled and the control row sums them;
+- given for none: every cell, control row included, is empty;
+- given for some employees and not others: the export is **refused**.
+
+The last case is refused because the control row's sum would add only the
+employees who had a figure, and look like a total. A control sum that quietly
+covers part of the workforce is the failure this export exists to prevent.
+
+These columns have no stored pay run total to tie to yet, so they are summed on
+the control row but not tied back (section 9).
