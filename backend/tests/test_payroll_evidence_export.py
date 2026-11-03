@@ -21,6 +21,7 @@ from app.core.payroll_evidence_export import (
     EvidenceError,
     EvidenceLine,
     EvidenceTieBackError,
+    RunEvidence,
     RunHeader,
     TenantScopeError,
 )
@@ -197,3 +198,55 @@ def test_header_needs_a_valid_ledger_hash_and_period() -> None:
         )
     with pytest.raises(EvidenceError, match="ends before it starts"):
         header(period=(date(2026, 8, 5), date(2026, 7, 6)))
+
+
+def test_run_orders_employees_and_keeps_one_row_each() -> None:
+    run = make_run("R-1", two_employees())
+    assert [x.employee_number for x in run.lines] == ["EMP-001", "EMP-002"]
+
+
+def test_run_refuses_a_line_from_another_run() -> None:
+    with pytest.raises(EvidenceError, match="belongs to run R-9"):
+        make_run("R-1", [line("R-9", "E1", "100.00", "10.00")])
+
+
+def test_run_refuses_an_employee_twice() -> None:
+    with pytest.raises(EvidenceError, match="appears twice"):
+        make_run("R-1", [line("R-1", "E1", "100.00", "10.00"), line("R-1", "E1", "5.00", "0")])
+
+
+def test_run_refuses_mixed_currencies() -> None:
+    usd = EvidenceLine(
+        "R-1", "E2", "N", D("10"), D("0"), D("10"), D("0"), "BR", "P45", "A", "EMPLOYEE_RECORD",
+        D("1048"), D("417"), D("4189"), "NI_2026_27", currency="USD",
+    )
+    with pytest.raises(EvidenceError, match="mixes currencies"):
+        make_run("R-1", [line("R-1", "E1", "100.00", "10.00"), usd])
+
+
+def test_statutory_and_pension_columns_are_all_or_nothing() -> None:
+    mixed = [
+        line("R-1", "E1", "100.00", "10.00", statutory="50.00"),
+        line("R-1", "E2", "100.00", "10.00"),
+    ]
+    with pytest.raises(EvidenceError, match="statutory_pay is given for some employees"):
+        make_run("R-1", mixed)
+
+
+def test_optional_columns_are_available_only_when_every_line_has_them() -> None:
+    none = make_run("R-1", two_employees())
+    assert not none.has("statutory_pay")
+    full = make_run(
+        "R-1",
+        [
+            line(
+                "R-1", "E1", "100.00", "10.00",
+                statutory="0.00", employee_pension="5.00", employer_pension="7.50",
+            ),
+            line(
+                "R-1", "E2", "100.00", "10.00",
+                statutory="0.00", employee_pension="5.00", employer_pension="7.50",
+            ),
+        ],
+    )
+    assert full.has("statutory_pay") and full.has("employee_pension")

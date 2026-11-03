@@ -194,3 +194,43 @@ class RunHeader:
         count = self.stored_employee_count
         if isinstance(count, bool) or not isinstance(count, int) or count < 0:
             raise EvidenceError(f"run {self.pay_run_id}: stored_employee_count must be a count")
+
+
+@dataclass(frozen=True)
+class RunEvidence:
+    """A pay run's header and its employee lines."""
+
+    header: RunHeader
+    lines: tuple[EvidenceLine, ...]
+
+    def __post_init__(self) -> None:
+        lines = tuple(self.lines)
+        run_id = self.header.pay_run_id
+        seen: set[str] = set()
+        for line in lines:
+            if line.pay_run_id != run_id:
+                raise EvidenceError(
+                    f"line for {line.employee_number} belongs to run {line.pay_run_id}, "
+                    f"not {run_id}"
+                )
+            if line.employee_number in seen:
+                raise EvidenceError(f"{line.employee_number} appears twice in run {run_id}")
+            seen.add(line.employee_number)
+        if len({line.currency for line in lines}) > 1:
+            raise EvidenceError(f"run {run_id} mixes currencies")
+        for name in OPTIONAL_FIELDS:
+            given = [getattr(line, name) is not None for line in lines]
+            if any(given) and not all(given):
+                raise EvidenceError(
+                    f"{name} is given for some employees in run {run_id} but not all"
+                )
+        ordered = sorted(lines, key=lambda item: item.employee_number)
+        object.__setattr__(self, "lines", tuple(ordered))
+
+    def has(self, name: str) -> bool:
+        """Whether an optional column is available for this run (given for every line)."""
+        return bool(self.lines) and all(getattr(line, name) is not None for line in self.lines)
+
+    @property
+    def currency(self) -> str:
+        return self.lines[0].currency if self.lines else "GBP"
