@@ -1,0 +1,196 @@
+"""Payroll evidence export for reconciliation and audit (SNOV-449).
+
+An employer exports payroll evidence in a form finance and auditors can reconcile
+against the general ledger. The export follows the grain and control-row rules of
+the pay run reconciliation export (SNOV-363, ``docs/handbook/reconciliation-export.md``):
+
+* **One row per employee per pay run**, then one **control row** for the run. The
+  control row carries the sum of the employee rows next to the totals stored on
+  the pay run, and ``tie_back`` is ``PASS`` only when every pair agrees.
+* **No file is emitted if a pair disagrees.** The caller gets an error naming each
+  disagreeing column and both values. An inconsistent reconciliation file is
+  worse than none: someone reconciles against it and the gap is blamed on the ledger.
+* The first twenty columns are exactly those of the SNOV-363 specification, in the
+  same order. This export adds columns after them and never reorders them.
+
+On top of that grain it adds what an auditor asks next:
+
+* the **tax code**, **NI category** and **NI thresholds** applied to each employee,
+  each with its **source**, so a figure can be traced to why it was used;
+* **statutory payment** and **pension** columns, which stay empty until M8 and M9
+  data is available. For one run they are all or nothing: a column given for some
+  employees and not others is refused, because its control sum would mislead;
+* **who produced the export and when**, on every row, and as an export record.
+
+The export is tenant-scoped, and a re-run for the same period **replaces** the
+earlier export; it never adds a second one (``register_export``).
+
+This module holds pure functions over plain values, so the rules are testable
+without a database. Money handling is shared with ``app.core.pay_run_ni_totals``.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from typing import Any
+
+from app.core.ni_reference import CATEGORIES
+from app.core.pay_run_ni_totals import ZERO, PayRunTotalsError, money
+from app.core.report_export import csv_bytes, fixed
+from app.core.tax_code_history import SOURCES as TAX_CODE_SOURCES
+from app.core.tax_code_history import TAX_CODE_PATTERN
+
+#: Check code quoted in tie-back errors, so a failure can be found in the logs.
+CHECK_TIE_BACK = "EVD-01"
+
+#: Columns that are empty until the M8 (statutory) and M9 (pension) data exists.
+OPTIONAL_FIELDS: tuple[str, ...] = ("statutory_pay", "employee_pension", "employer_pension")
+
+HASH_PATTERN = re.compile(r"^[0-9a-f]{64}$")
+
+
+class EvidenceError(ValueError):
+    """An input to the evidence export is not valid."""
+
+
+class TenantScopeError(EvidenceError):
+    """A pay run belongs to a different employer from the one exporting."""
+
+
+class EvidenceTieBackError(EvidenceError):
+    """A control row's sums do not agree with the totals stored on the pay run."""
+
+
+def _text(name: str, value: Any) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise EvidenceError(f"{name} must be a non-empty string")
+    return value.strip()
+
+
+def _amount(name: str, value: Any, *, positive: bool = False) -> Decimal:
+    if value is None or value == "":
+        raise EvidenceError(f"{name} is missing")
+    try:
+        amount = money(value)
+    except PayRunTotalsError as exc:
+        raise EvidenceError(f"{name}: {exc}") from exc
+    if amount < ZERO or (positive and amount == ZERO):
+        kind = "positive" if positive else "not negative"
+        raise EvidenceError(f"{name} must be {kind}: {amount}")
+    return amount
+
+
+def _date(name: str, value: Any) -> date:
+    if not isinstance(value, date) or isinstance(value, datetime):
+        raise EvidenceError(f"{name} must be a date")
+    return value
+
+
+@dataclass(frozen=True)
+class EvidenceLine:
+    """One employee's stored figures in one pay run, with the evidence behind them."""
+
+    pay_run_id: str
+    employee_number: str
+    employee_name: str
+    gross_pay: Decimal
+    total_deductions: Decimal
+    net_pay: Decimal
+    employer_ni: Decimal
+    tax_code: str
+    tax_code_source: str
+    ni_category: str
+    ni_category_source: str
+    ni_primary_threshold: Decimal
+    ni_secondary_threshold: Decimal
+    ni_upper_earnings_limit: Decimal
+    ni_thresholds_source: str
+    currency: str = "GBP"
+    tax_code_source_reference: str | None = None
+    statutory_pay: Decimal | None = None
+    employee_pension: Decimal | None = None
+    employer_pension: Decimal | None = None
+
+    def __post_init__(self) -> None:
+        for name in (
+            "pay_run_id",
+            "employee_number",
+            "employee_name",
+            "ni_category_source",
+            "ni_thresholds_source",
+            "currency",
+        ):
+            object.__setattr__(self, name, _text(name, getattr(self, name)))
+        who = self.employee_number
+        code = _text("tax_code", self.tax_code).upper()
+        if not TAX_CODE_PATTERN.match(code):
+            raise EvidenceError(f"{who}: {code!r} is not a valid tax code")
+        object.__setattr__(self, "tax_code", code)
+        if self.tax_code_source not in TAX_CODE_SOURCES:
+            raise EvidenceError(
+                f"{who}: tax code source must be one of {', '.join(TAX_CODE_SOURCES)}, "
+                f"got {self.tax_code_source!r}"
+            )
+        category = _text("ni_category", self.ni_category).upper()
+        if category not in CATEGORIES:
+            raise EvidenceError(f"{who}: {category!r} is not an NI category")
+        object.__setattr__(self, "ni_category", category)
+        for name in ("gross_pay", "total_deductions", "net_pay", "employer_ni"):
+            object.__setattr__(self, name, _amount(f"{who} {name}", getattr(self, name)))
+        for name in ("ni_primary_threshold", "ni_secondary_threshold", "ni_upper_earnings_limit"):
+            value = _amount(f"{who} {name}", getattr(self, name), positive=True)
+            object.__setattr__(self, name, value)
+        for name in OPTIONAL_FIELDS:
+            value = getattr(self, name)
+            if value is not None:
+                object.__setattr__(self, name, _amount(f"{who} {name}", value))
+        if self.gross_pay - self.total_deductions != self.net_pay:
+            raise EvidenceError(
+                f"{who} in run {self.pay_run_id}: gross {self.gross_pay} less deductions "
+                f"{self.total_deductions} is not net {self.net_pay}"
+            )
+
+
+@dataclass(frozen=True)
+class RunHeader:
+    """The pay run's identity and the totals stored on it."""
+
+    tenant_id: str
+    pay_run_id: str
+    period_start: date
+    period_end: date
+    payment_date: date
+    calculation_version: str
+    ledger_entry_hash: str
+    stored_gross_pay: Decimal
+    stored_total_deductions: Decimal
+    stored_net_pay: Decimal
+    stored_employer_ni: Decimal
+    stored_employee_count: int
+
+    def __post_init__(self) -> None:
+        for name in ("tenant_id", "pay_run_id", "calculation_version"):
+            object.__setattr__(self, name, _text(name, getattr(self, name)))
+        for name in ("period_start", "period_end", "payment_date"):
+            _date(name, getattr(self, name))
+        if self.period_end < self.period_start:
+            raise EvidenceError(f"run {self.pay_run_id} ends before it starts")
+        if not isinstance(self.ledger_entry_hash, str) or not HASH_PATTERN.match(
+            self.ledger_entry_hash
+        ):
+            raise EvidenceError(f"run {self.pay_run_id}: ledger_entry_hash must be 64 hex digits")
+        for name in (
+            "stored_gross_pay",
+            "stored_total_deductions",
+            "stored_net_pay",
+            "stored_employer_ni",
+        ):
+            label = f"run {self.pay_run_id} {name}"
+            object.__setattr__(self, name, _amount(label, getattr(self, name)))
+        count = self.stored_employee_count
+        if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+            raise EvidenceError(f"run {self.pay_run_id}: stored_employee_count must be a count")
