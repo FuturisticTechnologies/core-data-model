@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 from app.core.payroll_evidence_export import (
     CHECK_TIE_BACK,
+    EXPORT_COLUMNS,
     EvidenceError,
     EvidenceLine,
     EvidenceTieBackError,
@@ -25,6 +26,7 @@ from app.core.payroll_evidence_export import (
     RunHeader,
     TenantScopeError,
     control_for,
+    run_rows,
     tie_back,
 )
 
@@ -327,3 +329,100 @@ def test_every_disagreeing_pair_is_named_in_one_error() -> None:
     for stored_column in ("stored_gross_pay", "stored_total_deductions", "stored_net_pay"):
         assert stored_column in message
     assert "stored_employee_count" in message
+
+
+HANDBOOK = Path(__file__).resolve().parents[2] / "docs" / "handbook"
+SPEC_COLUMNS = HANDBOOK / "reconciliation-export-columns.csv"
+
+
+def _spec_columns() -> list[str]:
+    with SPEC_COLUMNS.open(encoding="utf-8", newline="") as handle:
+        return [row["column"] for row in csv.DictReader(handle)]
+
+
+def test_the_first_twenty_columns_are_exactly_the_reconciliation_export_spec() -> None:
+    assert list(EXPORT_COLUMNS[:20]) == _spec_columns()
+
+
+def test_columns_after_the_spec_are_added_not_reordered() -> None:
+    assert EXPORT_COLUMNS[19] == "ledger_entry_hash"
+    assert len(EXPORT_COLUMNS) == len(set(EXPORT_COLUMNS))
+    assert EXPORT_COLUMNS[-2:] == ("produced_by", "produced_at")
+
+
+def _rows() -> list[dict[str, str]]:
+    return run_rows(make_run("R-1", two_employees()), "payroll.admin", "2026-08-07T09:30:15Z")
+
+
+def test_one_row_per_employee_then_a_control_row() -> None:
+    rows = _rows()
+    assert [r["row_type"] for r in rows] == ["employee", "employee", "control"]
+    assert [r["employee_number"] for r in rows[:2]] == ["EMP-001", "EMP-002"]
+
+
+def test_employee_rows_carry_the_evidence_and_its_sources() -> None:
+    row = _rows()[0]
+    assert row["tax_code"] == "1257L" and row["tax_code_source"] == "P45"
+    assert row["ni_category"] == "A" and row["ni_category_source"] == "EMPLOYEE_RECORD"
+    assert row["ni_primary_threshold"] == "1048.00"
+    assert row["ni_secondary_threshold"] == "417.00"
+    assert row["ni_upper_earnings_limit"] == "4189.00"
+    assert row["ni_thresholds_source"] == "NI_2026_27"
+
+
+def test_employee_rows_leave_control_only_cells_empty() -> None:
+    row = _rows()[0]
+    for column in ("employee_count", "stored_gross_pay", "stored_net_pay", "tie_back"):
+        assert row.get(column, "") == ""
+
+
+def test_control_row_has_sums_and_stored_totals_side_by_side_and_passes() -> None:
+    control = _rows()[-1]
+    assert control["gross_pay"] == control["stored_gross_pay"] == "4300.00"
+    assert control["total_deductions"] == control["stored_total_deductions"] == "770.50"
+    assert control["net_pay"] == control["stored_net_pay"] == "3529.50"
+    assert control["employer_ni"] == control["stored_employer_ni"] == "515.40"
+    assert control["employee_count"] == control["stored_employee_count"] == "2"
+    assert control["tie_back"] == "PASS"
+
+
+def test_control_row_leaves_employee_and_evidence_cells_empty() -> None:
+    control = _rows()[-1]
+    for column in ("employee_number", "employee_name", "tax_code", "ni_category"):
+        assert control.get(column, "") == ""
+
+
+def test_every_row_carries_the_run_ledger_hash_and_who_and_when() -> None:
+    for row in _rows():
+        assert row["ledger_entry_hash"] == LEDGER_HASH
+        assert row["produced_by"] == "payroll.admin"
+        assert row["produced_at"] == "2026-08-07T09:30:15Z"
+        assert row["currency"] == "GBP" and row["calculation_version"] == "m5-basic-v1"
+
+
+def test_statutory_and_pension_cells_are_empty_until_the_data_exists() -> None:
+    for row in _rows():
+        assert row["statutory_pay"] == "" and row["employee_pension"] == ""
+
+
+def test_statutory_and_pension_cells_fill_when_every_line_has_them() -> None:
+    lines = [
+        line(
+            "R-1", "E1", "100.00", "10.00",
+            statutory="40.00", employee_pension="5.00", employer_pension="7.50",
+        ),
+        line(
+            "R-1", "E2", "200.00", "20.00",
+            statutory="0.00", employee_pension="10.00", employer_pension="15.00",
+        ),
+    ]
+    rows = run_rows(make_run("R-1", lines), "payroll.admin", "2026-08-07T09:30:15Z")
+    assert rows[0]["statutory_pay"] == "40.00" and rows[1]["statutory_pay"] == "0.00"
+    assert rows[-1]["statutory_pay"] == "40.00"
+    assert rows[-1]["employer_pension"] == "22.50"
+
+
+def test_run_rows_refuses_a_run_that_does_not_tie_back() -> None:
+    run = RunEvidence(header(gross="1.00"), tuple(two_employees()))
+    with pytest.raises(EvidenceTieBackError):
+        run_rows(run, "payroll.admin", "2026-08-07T09:30:15Z")

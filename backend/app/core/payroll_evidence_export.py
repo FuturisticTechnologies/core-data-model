@@ -301,3 +301,112 @@ def tie_back(run: RunEvidence) -> Control:
     if problems:
         raise EvidenceTieBackError("; ".join(problems))
     return control
+
+
+#: The first twenty columns are those of the SNOV-363 specification, in order.
+#: Everything after ``ledger_entry_hash`` is added by this export.
+EXPORT_COLUMNS: tuple[str, ...] = (
+    "row_type",
+    "pay_run_id",
+    "period_start",
+    "period_end",
+    "payment_date",
+    "employee_number",
+    "employee_name",
+    "gross_pay",
+    "total_deductions",
+    "net_pay",
+    "employer_ni",
+    "employee_count",
+    "stored_gross_pay",
+    "stored_total_deductions",
+    "stored_net_pay",
+    "stored_employee_count",
+    "tie_back",
+    "currency",
+    "calculation_version",
+    "ledger_entry_hash",
+    "stored_employer_ni",
+    "tax_code",
+    "tax_code_source",
+    "tax_code_source_reference",
+    "ni_category",
+    "ni_category_source",
+    "ni_primary_threshold",
+    "ni_secondary_threshold",
+    "ni_upper_earnings_limit",
+    "ni_thresholds_source",
+    "statutory_pay",
+    "employee_pension",
+    "employer_pension",
+    "produced_by",
+    "produced_at",
+)
+
+
+def _optional(value: Decimal | None) -> str:
+    return fixed(value)
+
+
+def run_rows(run: RunEvidence, produced_by: str, produced_at: str) -> list[dict[str, str]]:
+    """The employee rows for a run, then its control row. Raises if the run does not tie back."""
+    control = tie_back(run)
+    header = run.header
+    common = {
+        "pay_run_id": header.pay_run_id,
+        "period_start": header.period_start.isoformat(),
+        "period_end": header.period_end.isoformat(),
+        "payment_date": header.payment_date.isoformat(),
+        "currency": run.currency,
+        "calculation_version": header.calculation_version,
+        "ledger_entry_hash": header.ledger_entry_hash,
+        "produced_by": produced_by,
+        "produced_at": produced_at,
+    }
+    rows: list[dict[str, str]] = []
+    for line in run.lines:
+        rows.append(
+            {
+                **common,
+                "row_type": "employee",
+                "employee_number": line.employee_number,
+                "employee_name": line.employee_name,
+                "gross_pay": fixed(line.gross_pay),
+                "total_deductions": fixed(line.total_deductions),
+                "net_pay": fixed(line.net_pay),
+                "employer_ni": fixed(line.employer_ni),
+                "tax_code": line.tax_code,
+                "tax_code_source": line.tax_code_source,
+                "tax_code_source_reference": line.tax_code_source_reference or "",
+                "ni_category": line.ni_category,
+                "ni_category_source": line.ni_category_source,
+                "ni_primary_threshold": fixed(line.ni_primary_threshold),
+                "ni_secondary_threshold": fixed(line.ni_secondary_threshold),
+                "ni_upper_earnings_limit": fixed(line.ni_upper_earnings_limit),
+                "ni_thresholds_source": line.ni_thresholds_source,
+                "statutory_pay": _optional(line.statutory_pay),
+                "employee_pension": _optional(line.employee_pension),
+                "employer_pension": _optional(line.employer_pension),
+            }
+        )
+    rows.append(
+        {
+            **common,
+            "row_type": "control",
+            "gross_pay": fixed(control.gross_pay),
+            "total_deductions": fixed(control.total_deductions),
+            "net_pay": fixed(control.net_pay),
+            "employer_ni": fixed(control.employer_ni),
+            "employee_count": str(control.employee_count),
+            "stored_gross_pay": fixed(header.stored_gross_pay),
+            "stored_total_deductions": fixed(header.stored_total_deductions),
+            "stored_net_pay": fixed(header.stored_net_pay),
+            "stored_employee_count": str(header.stored_employee_count),
+            "stored_employer_ni": fixed(header.stored_employer_ni),
+            "tie_back": "PASS",
+            "statutory_pay": _optional(control.statutory_pay),
+            "employee_pension": _optional(control.employee_pension),
+            "employer_pension": _optional(control.employer_pension),
+        }
+    )
+    return rows
