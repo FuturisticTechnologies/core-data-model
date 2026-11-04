@@ -533,3 +533,58 @@ def test_the_record_describes_the_file() -> None:
     assert record.row_count == 3 == len(_parsed(result))
     assert record.content_sha256 == hashlib.sha256(result.content).hexdigest()
     assert record.supersedes is None
+
+
+def record(
+    export_id: str, *, tenant: str = TENANT, period: tuple[date, date] = PERIOD
+) -> ExportRecord:
+    return ExportRecord(
+        export_id=export_id,
+        tenant_id=tenant,
+        period_start=period[0],
+        period_end=period[1],
+        pay_run_ids=("R-1",),
+        produced_by="payroll.admin",
+        produced_at=PRODUCED_AT,
+        row_count=3,
+        content_sha256="0" * 64,
+    )
+
+
+def test_the_first_export_for_a_period_is_added() -> None:
+    registry, replaced = register_export([], record("EXP-1"))
+    assert [r.export_id for r in registry] == ["EXP-1"] and replaced is None
+
+
+def test_a_re_run_for_the_same_period_replaces_the_earlier_export() -> None:
+    registry, _ = register_export([], record("EXP-1"))
+    registry, replaced = register_export(registry, record("EXP-2"))
+    assert [r.export_id for r in registry] == ["EXP-2"]
+    assert replaced is not None and replaced.export_id == "EXP-1"
+    assert registry[0].supersedes == "EXP-1"
+
+
+def test_repeated_re_runs_never_accumulate() -> None:
+    registry: list[ExportRecord] = []
+    for number in range(1, 6):
+        registry, _ = register_export(registry, record(f"EXP-{number}"))
+    assert len(registry) == 1 and registry[0].supersedes == "EXP-4"
+
+
+def test_another_period_is_kept() -> None:
+    june = (date(2026, 6, 6), date(2026, 7, 5))
+    registry, _ = register_export([record("EXP-J", period=june)], record("EXP-1"))
+    assert sorted(r.export_id for r in registry) == ["EXP-1", "EXP-J"]
+
+
+def test_another_tenants_export_for_the_same_period_is_left_alone() -> None:
+    theirs = record("EXP-T2", tenant=OTHER_TENANT)
+    registry, replaced = register_export([theirs], record("EXP-1"))
+    assert replaced is None
+    assert sorted(r.export_id for r in registry) == ["EXP-1", "EXP-T2"]
+    assert theirs in registry
+
+
+def test_a_registry_that_already_holds_two_for_one_period_is_refused() -> None:
+    with pytest.raises(EvidenceError, match="must be one"):
+        register_export([record("EXP-1"), record("EXP-2")], record("EXP-3"))

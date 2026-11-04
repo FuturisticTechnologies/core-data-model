@@ -523,7 +523,7 @@ def register_export(
         )
     replaced = matches[0] if matches else None
     kept = [record for record in existing if record.key != new.key]
-    stored = new
+    stored = replace(new, supersedes=replaced.export_id) if replaced else new
     return [*kept, stored], replaced
 
 
