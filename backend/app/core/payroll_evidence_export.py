@@ -410,3 +410,94 @@ def run_rows(run: RunEvidence, produced_by: str, produced_at: str) -> list[dict[
         }
     )
     return rows
+
+
+@dataclass(frozen=True)
+class ExportRecord:
+    """The audit record of one export: who made it, when, and exactly what it holds."""
+
+    export_id: str
+    tenant_id: str
+    period_start: date
+    period_end: date
+    pay_run_ids: tuple[str, ...]
+    produced_by: str
+    produced_at: datetime
+    row_count: int
+    content_sha256: str
+    supersedes: str | None = None
+
+    @property
+    def key(self) -> tuple[str, date, date]:
+        """What identifies an export: the employer and the period, not the run or the time."""
+        return (self.tenant_id, self.period_start, self.period_end)
+
+
+@dataclass(frozen=True)
+class EvidenceExport:
+    """A finished export: the audit record and the file's bytes."""
+
+    record: ExportRecord
+    content: bytes
+
+
+def build_evidence_export(
+    tenant_id: str,
+    period_start: date,
+    period_end: date,
+    runs: Iterable[RunEvidence],
+    *,
+    export_id: str,
+    produced_by: str,
+    produced_at: datetime,
+) -> EvidenceExport:
+    """Build the evidence export for one employer and period, or raise and emit nothing.
+
+    Every run must belong to ``tenant_id`` and cover the export period. Every run
+    must tie back. If any does not, no file and no record are produced. The file
+    is UTF-8 with a byte-order mark; each run contributes its employee rows and
+    then its control row.
+    """
+    tenant_id = _text("tenant_id", tenant_id)
+    export_id = _text("export_id", export_id)
+    produced_by = _text("produced_by", produced_by)
+    _date("period_start", period_start)
+    _date("period_end", period_end)
+    if not isinstance(produced_at, datetime) or produced_at.tzinfo is None:
+        raise EvidenceError("produced_at must be a timezone-aware datetime")
+    produced_utc = produced_at.astimezone(UTC).replace(microsecond=0)
+    stamp = produced_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    run_list = sorted(runs, key=lambda r: r.header.pay_run_id)
+    if not run_list:
+        raise EvidenceError("there are no pay runs in the period to export")
+    seen: set[str] = set()
+    for run in run_list:
+        header = run.header
+        if header.tenant_id != tenant_id:
+            raise TenantScopeError(f"run {header.pay_run_id} belongs to another tenant")
+        if (header.period_start, header.period_end) != (period_start, period_end):
+            raise EvidenceError(
+                f"run {header.pay_run_id} covers {header.period_start} to {header.period_end}, "
+                f"not {period_start} to {period_end}"
+            )
+        if header.pay_run_id in seen:
+            raise EvidenceError(f"run {header.pay_run_id} is given twice")
+        seen.add(header.pay_run_id)
+
+    rows: list[dict[str, str]] = []
+    for run in run_list:
+        rows.extend(run_rows(run, produced_by, stamp))
+    content = csv_bytes(EXPORT_COLUMNS, rows)
+    record = ExportRecord(
+        export_id=export_id,
+        tenant_id=tenant_id,
+        period_start=period_start,
+        period_end=period_end,
+        pay_run_ids=tuple(run.header.pay_run_id for run in run_list),
+        produced_by=produced_by,
+        produced_at=produced_utc,
+        row_count=len(rows),
+        content_sha256=hashlib.sha256(content).hexdigest(),
+    )
+    return EvidenceExport(record=record, content=content)

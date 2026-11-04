@@ -20,11 +20,14 @@ from app.core.payroll_evidence_export import (
     CHECK_TIE_BACK,
     EXPORT_COLUMNS,
     EvidenceError,
+    EvidenceExport,
     EvidenceLine,
     EvidenceTieBackError,
+    ExportRecord,
     RunEvidence,
     RunHeader,
     TenantScopeError,
+    build_evidence_export,
     control_for,
     run_rows,
     tie_back,
@@ -426,3 +429,106 @@ def test_run_rows_refuses_a_run_that_does_not_tie_back() -> None:
     run = RunEvidence(header(gross="1.00"), tuple(two_employees()))
     with pytest.raises(EvidenceTieBackError):
         run_rows(run, "payroll.admin", "2026-08-07T09:30:15Z")
+
+
+def export(
+    runs: list[RunEvidence] | None = None,
+    *,
+    tenant: str = TENANT,
+    export_id: str = "EXP-1",
+    produced_at: datetime = PRODUCED_AT,
+    produced_by: str = "payroll.admin",
+    period: tuple[date, date] = PERIOD,
+) -> EvidenceExport:
+    return build_evidence_export(
+        tenant,
+        *period,
+        runs if runs is not None else [make_run("R-1", two_employees())],
+        export_id=export_id,
+        produced_by=produced_by,
+        produced_at=produced_at,
+    )
+
+
+def _parsed(result: EvidenceExport) -> list[dict[str, str]]:
+    return list(csv.DictReader(io.StringIO(result.content.decode("utf-8-sig"))))
+
+
+def test_the_file_is_utf8_with_a_bom_and_every_field_is_quoted() -> None:
+    content = export().content
+    assert content.startswith(b"\xef\xbb\xbf")
+    text = content.decode("utf-8-sig")
+    assert "\r" not in text
+    assert all(row.startswith('"') and row.endswith('"') for row in text.splitlines())
+
+
+def test_the_header_row_is_the_export_columns() -> None:
+    first = export().content.decode("utf-8-sig").splitlines()[0]
+    assert next(csv.reader([first])) == list(EXPORT_COLUMNS)
+
+
+def test_two_runs_each_get_employee_rows_then_their_own_control_row() -> None:
+    runs = [
+        make_run("R-2", [line("R-2", "E1", "100.00", "10.00")]),
+        make_run("R-1", two_employees()),
+    ]
+    rows = _parsed(export(runs))
+    assert [(r["pay_run_id"], r["row_type"]) for r in rows] == [
+        ("R-1", "employee"), ("R-1", "employee"), ("R-1", "control"),
+        ("R-2", "employee"), ("R-2", "control"),
+    ]
+
+
+def test_a_run_that_does_not_tie_back_produces_no_file() -> None:
+    bad = RunEvidence(header(gross="1.00"), tuple(two_employees()))
+    with pytest.raises(EvidenceTieBackError):
+        export([make_run("R-0", [line("R-0", "E1", "1.00", "0")]), bad])
+
+
+def test_a_period_with_no_runs_is_refused_not_exported_empty() -> None:
+    with pytest.raises(EvidenceError, match="no pay runs"):
+        export([])
+
+
+def test_the_export_is_tenant_scoped() -> None:
+    foreign = make_run("R-9", [line("R-9", "E1", "1.00", "0")], tenant=OTHER_TENANT)
+    with pytest.raises(TenantScopeError, match="another tenant"):
+        export([make_run("R-1", two_employees()), foreign])
+
+
+def test_a_run_for_another_period_is_refused() -> None:
+    earlier = (date(2026, 6, 6), date(2026, 7, 5))
+    other = make_run("R-5", [line("R-5", "E1", "1.00", "0")], period=earlier)
+    with pytest.raises(EvidenceError, match="not 2026-07-06 to 2026-08-05"):
+        export([other])
+
+
+def test_a_run_given_twice_is_refused() -> None:
+    run = make_run("R-1", two_employees())
+    with pytest.raises(EvidenceError, match="given twice"):
+        export([run, run])
+
+
+def test_the_record_says_who_produced_it_and_when_in_utc() -> None:
+    plus_two = timezone(timedelta(hours=2))
+    result = export(produced_at=datetime(2026, 8, 7, 11, 30, 15, tzinfo=plus_two))
+    assert result.record.produced_by == "payroll.admin"
+    assert result.record.produced_at == datetime(2026, 8, 7, 9, 30, 15, tzinfo=UTC)
+    assert _parsed(result)[0]["produced_at"] == "2026-08-07T09:30:15Z"
+
+
+def test_producer_and_a_timezone_aware_time_are_required() -> None:
+    with pytest.raises(EvidenceError, match="timezone-aware"):
+        export(produced_at=datetime(2026, 8, 7, 9, 30))
+    with pytest.raises(EvidenceError, match="produced_by"):
+        export(produced_by=" ")
+
+
+def test_the_record_describes_the_file() -> None:
+    result = export()
+    record = result.record
+    assert record.tenant_id == TENANT and record.pay_run_ids == ("R-1",)
+    assert (record.period_start, record.period_end) == PERIOD
+    assert record.row_count == 3 == len(_parsed(result))
+    assert record.content_sha256 == hashlib.sha256(result.content).hexdigest()
+    assert record.supersedes is None
