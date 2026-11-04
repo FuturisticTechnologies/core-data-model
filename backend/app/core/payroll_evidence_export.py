@@ -501,3 +501,48 @@ def build_evidence_export(
         content_sha256=hashlib.sha256(content).hexdigest(),
     )
     return EvidenceExport(record=record, content=content)
+
+
+def register_export(
+    existing: Sequence[ExportRecord], new: ExportRecord
+) -> tuple[list[ExportRecord], ExportRecord | None]:
+    """Add ``new`` to the registry, replacing any earlier export for the same tenant and period.
+
+    Returns the new registry and the record that was replaced, if any. The new
+    record's ``supersedes`` names the export it replaced. Exports for another
+    tenant, or another period, are left exactly as they were.
+
+    A registry that already holds two exports for one tenant and period is corrupt
+    and is refused rather than quietly repaired.
+    """
+    matches = [record for record in existing if record.key == new.key]
+    if len(matches) > 1:
+        raise EvidenceError(
+            f"the registry already holds {len(matches)} exports for {new.period_start} to "
+            f"{new.period_end}; there must be one"
+        )
+    replaced = matches[0] if matches else None
+    kept = [record for record in existing if record.key != new.key]
+    stored = new
+    return [*kept, stored], replaced
+
+
+__all__ = [
+    "CHECK_TIE_BACK",
+    "EXPORT_COLUMNS",
+    "OPTIONAL_FIELDS",
+    "Control",
+    "EvidenceError",
+    "EvidenceExport",
+    "EvidenceLine",
+    "EvidenceTieBackError",
+    "ExportRecord",
+    "RunEvidence",
+    "RunHeader",
+    "TenantScopeError",
+    "build_evidence_export",
+    "control_for",
+    "register_export",
+    "run_rows",
+    "tie_back",
+]

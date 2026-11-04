@@ -29,6 +29,7 @@ from app.core.payroll_evidence_export import (
     TenantScopeError,
     build_evidence_export,
     control_for,
+    register_export,
     run_rows,
     tie_back,
 )
