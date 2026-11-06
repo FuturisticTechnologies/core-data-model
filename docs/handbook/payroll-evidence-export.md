@@ -82,3 +82,53 @@ covers part of the workforce is the failure this export exists to prevent.
 
 These columns have no stored pay run total to tie to yet, so they are summed on
 the control row but not tied back (section 9).
+
+## 5. The export fails rather than emitting a file
+
+If any pair on a control row disagrees, **no file is produced**, and no export
+record is made. The caller receives one error (check code `EVD-01`) naming every
+disagreeing column and both values, so the cause is found in one pass:
+
+```
+EVD-01 run R-1: gross_pay 4300.00 vs stored_gross_pay 4300.01; employee_count 2 vs stored_employee_count 3
+```
+
+Pairs checked: gross pay, total deductions, net pay, employer NI, and employee
+count. A line whose own arithmetic fails (`gross - deductions != net`) is refused
+before it can reach a control row.
+
+If one run in a multi-run period fails, the **whole** export fails. A partial file
+for a period would be reconciled as if it were complete.
+
+## 6. Tenant scope, who and when
+
+- **Tenant-scoped.** The export is built for one employer. A run that belongs to
+  another employer stops it, as does a run that does not cover the export period.
+- **Who and when.** `produced_by` and `produced_at` are on **every row**, so a file
+  that has been detached from the system still says who made it and when.
+  `produced_at` is a timezone-aware time, written in UTC as `YYYY-MM-DDTHH:MM:SSZ`.
+- **Export record.** Alongside the file the export returns an audit record: export
+  id, tenant, period, the pay runs included, who, when, the row count, and the
+  SHA-256 of the file. The hash lets anyone confirm a file is the one that was
+  produced and has not been edited since.
+
+## 7. A re-run replaces the earlier export
+
+An export is identified by **tenant and period**. Running it again for the same
+tenant and period **replaces** the earlier export; it never adds a second one.
+
+- The new record's `supersedes` names the export it replaced.
+- Another period's export, and another tenant's export for the same dates, are
+  left exactly as they were.
+- A registry that already holds two exports for one tenant and period is corrupt,
+  and is refused rather than quietly repaired.
+
+Replacement is deliberate, not cosmetic. Two exports for one period would let
+finance reconcile against the older one without knowing.
+
+## 8. Formatting
+
+As the shared finance formatting (`app/core/report_export.py`) and SNOV-363
+section 6: UTF-8 **with a byte-order mark**, comma delimiter, every field quoted,
+LF line terminator, money to two decimal places with no thousands separator, dates
+as ISO 8601, and an empty string for a cell that does not apply.
