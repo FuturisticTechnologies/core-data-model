@@ -34,6 +34,9 @@ changes.
 | [Employer payroll summary and YTD dashboard](./employer-payroll-dashboard.md) | Data Analyst | M10 |
 | [Employer dashboard export (columns)](./employer-payroll-dashboard-columns.csv) | Data Analyst | M10 |
 | [Employer dashboard export example (CSV)](./employer-payroll-dashboard-example.csv) | Data Analyst | M10 |
+| [Payroll evidence export for reconciliation and audit](./payroll-evidence-export.md) | Data Analyst | M10 |
+| [Payroll evidence export (columns)](./payroll-evidence-export-columns.csv) | Data Analyst | M10 |
+| [Payroll evidence export example (CSV)](./payroll-evidence-export-example.csv) | Data Analyst | M10 |
 
 Add a row when you add a document. If a handbook page and a numbered
 deliverable disagree, the deliverable is the contract and the handbook is
