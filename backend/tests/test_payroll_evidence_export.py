@@ -588,3 +588,51 @@ def test_another_tenants_export_for_the_same_period_is_left_alone() -> None:
 def test_a_registry_that_already_holds_two_for_one_period_is_refused() -> None:
     with pytest.raises(EvidenceError, match="must be one"):
         register_export([record("EXP-1"), record("EXP-2")], record("EXP-3"))
+
+
+ROOT = Path(__file__).resolve().parents[2]
+COLUMNS_FILE = ROOT / "docs" / "handbook" / "payroll-evidence-export-columns.csv"
+EXAMPLE_FILE = ROOT / "docs" / "handbook" / "payroll-evidence-export-example.csv"
+NI_REFERENCE = ROOT / "docs" / "handbook" / "ni-reference-data.csv"
+
+
+def example_bytes() -> bytes:
+    """The worked example: two employees with statutory and pension data, one run."""
+    lines = [
+        line("R-2026-07", "EMP-001", "2500.00", "450.00", employer_ni="300.00", statutory="0.00",
+             employee_pension="125.00", employer_pension="75.00"),
+        line("R-2026-07", "EMP-002", "1800.00", "320.50", employer_ni="215.40", statutory="450.00",
+             employee_pension="90.00", employer_pension="54.00", tax_code="1100L"),
+    ]
+    return export([make_run("R-2026-07", lines)], export_id="EXP-EXAMPLE").content
+
+
+def test_columns_file_matches_the_export_columns() -> None:
+    with COLUMNS_FILE.open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert [r["column"] for r in rows] == list(EXPORT_COLUMNS)
+    assert [int(r["position"]) for r in rows] == list(range(1, len(EXPORT_COLUMNS) + 1))
+
+
+def test_worked_example_is_what_the_export_produces() -> None:
+    text = EXAMPLE_FILE.read_bytes().decode("utf-8-sig")
+    expected = "\n".join(text.splitlines()) + "\n"
+    assert example_bytes().decode("utf-8-sig") == expected
+
+
+def test_thresholds_in_the_example_are_the_reference_data_for_the_payment_date() -> None:
+    from app.core.ni_reference import load_thresholds, threshold_in_force
+
+    with NI_REFERENCE.open(encoding="utf-8", newline="") as handle:
+        thresholds = load_thresholds(csv.DictReader(handle))
+    sample = line("R-1", "E1", "100.00", "10.00")
+    on = date(2026, 7, 31)
+    assert threshold_in_force(thresholds, "PT", "monthly", on).value == (
+        sample.ni_primary_threshold
+    )
+    assert threshold_in_force(thresholds, "ST", "monthly", on).value == (
+        sample.ni_secondary_threshold
+    )
+    assert threshold_in_force(thresholds, "UEL", "monthly", on).value == (
+        sample.ni_upper_earnings_limit
+    )
