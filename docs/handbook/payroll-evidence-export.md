@@ -132,3 +132,26 @@ As the shared finance formatting (`app/core/report_export.py`) and SNOV-363
 section 6: UTF-8 **with a byte-order mark**, comma delimiter, every field quoted,
 LF line terminator, money to two decimal places with no thousands separator, dates
 as ISO 8601, and an empty string for a cell that does not apply.
+
+## 9. Known gaps
+
+1. **Statutory and pension columns are not tied back.** The pay run stores no
+   statutory or pension total in this export's scope. When M8 and M9 store them,
+   they should join the pairs in section 5. (The pension totals named in the
+   [pension reconciliation](./pension-reconciliation-report.md) are the candidates.)
+2. **NI category and threshold sources are free text.** Only the tax code source
+   has an agreed vocabulary. Agree one for the other two before finance filters on them.
+3. **Storing the file and the record is not part of this module.** It builds both;
+   where they are kept, and who may download them, belongs to the API.
+4. **One threshold set per line.** The thresholds are repeated on every employee
+   row for readability, although they are the same for every employee in a run.
+5. **Carried over from SNOV-363 section 8:** the reference implementation in
+   `payroll-engine` emits a different shape (one row per metric, with variance
+   columns), and LF against CRLF is still to be confirmed with finance.
+
+## 10. Acceptance
+
+- If the control row's two totals disagree, the export fails rather than emitting a file.
+- The export is tenant-scoped and records who produced it and when.
+- A re-run for the same period replaces the earlier export instead of adding to it.
+- The file opens in Excel with no character corruption (the BOM is present).
