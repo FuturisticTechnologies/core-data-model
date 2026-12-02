@@ -14,7 +14,7 @@ security applies, and whether a cross-tenant read is a bug or expected.
 
 | Category | Tables | `tenant_id` column | RLS |
 |---|---|---|---|
-| **Global catalog** | `roles`, `permissions`, `role_permissions` | No | No |
+| **Global catalog** | `roles`, `permissions`, `role_permissions`, `statutory_reference_values` | No | No |
 | **Identity** | `users` | No | No |
 | **Tenant-scoped** | `tenants` (keyed by `id`), `employees`, `employment_contracts`, `user_tenant_roles`, `idempotency_keys` | Yes, except `tenants` | Yes |
 | **Global, append-only** (flagged, see §5) | `audit_logs` | No | No |
@@ -62,6 +62,24 @@ nullability.
 |---|---|---|---|
 | `code` | `varchar(100)` | No | Unique, indexed. e.g. `employees:read` |
 | `description` | `varchar(255)` | No | |
+
+### `statutory_reference_values` — global catalog (effective-dated)
+
+Statutory rates and thresholds for SSP, SMP and SPP, loaded from migration
+`20261202_0003`. Global by design: HMRC and DWP set these for every employer, so
+there is no `tenant_id`. Calculations read the row in force on the pay period
+date; rows for one `code` may not overlap.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `tax_year` | `varchar(7)` | No | Rate year the value is published for, e.g. `2026/27` |
+| `code` | `varchar(64)` | No | Stable machine code, e.g. `SSP_WEEKLY_RATE`. Unique with `effective_from` |
+| `description` | `varchar(255)` | No | |
+| `value` | `numeric(14,2)` | No | Non-negative. Meaning depends on `unit` |
+| `unit` | `varchar(16)` | No | `gbp_per_week`, `percent`, `weeks` or `days` |
+| `effective_from` | `date` | No | First day the value applies |
+| `effective_to` | `date` | Yes | Last day it applies; `NULL` = open-ended |
+| `source_url` | `varchar(255)` | Yes | Published source for the value |
 
 ### `role_permissions` — global catalog join
 

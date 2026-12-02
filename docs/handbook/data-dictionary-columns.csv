@@ -59,6 +59,17 @@ roles,is_system,BOOLEAN,no,no,,True,no,,no
 roles,id,UUID,no,yes,,generated (application-side),no,,no
 roles,created_at,TIMESTAMP WITH TIME ZONE,no,no,,now(),no,,no
 roles,updated_at,TIMESTAMP WITH TIME ZONE,no,no,,now(),no,,no
+statutory_reference_values,tax_year,VARCHAR(7),no,no,,,no,,no
+statutory_reference_values,code,VARCHAR(64),no,no,,,yes,effective_from,no
+statutory_reference_values,description,VARCHAR(255),no,no,,,no,,no
+statutory_reference_values,value,"NUMERIC(14, 2)",no,no,,,no,,no
+statutory_reference_values,unit,VARCHAR(16),no,no,,,no,,no
+statutory_reference_values,effective_from,DATE,no,no,,,no,code,no
+statutory_reference_values,effective_to,DATE,yes,no,,,no,,no
+statutory_reference_values,source_url,VARCHAR(255),yes,no,,,no,,no
+statutory_reference_values,id,UUID,no,yes,,generated (application-side),no,,no
+statutory_reference_values,created_at,TIMESTAMP WITH TIME ZONE,no,no,,now(),no,,no
+statutory_reference_values,updated_at,TIMESTAMP WITH TIME ZONE,no,no,,now(),no,,no
 tenants,name,VARCHAR(200),no,no,,,no,,no
 tenants,legal_name,VARCHAR(255),no,no,,,no,,no
 tenants,slug,VARCHAR(80),no,no,,,yes,,no
