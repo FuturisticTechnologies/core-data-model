@@ -16,6 +16,9 @@ changes.
 | [National Insurance reference data (2026/27)](./ni-reference-data.md) | Data Analyst | M5 |
 | [NI thresholds (CSV)](./ni-reference-data.csv) | Data Analyst | M5 |
 | [NI category rates (CSV)](./ni-category-rates.csv) | Data Analyst | M5 |
+| [Tax code history](./tax-code-history.md) | Data Analyst | M4 |
+| [Tax code sources (CSV)](./tax-code-sources.csv) | Data Analyst | M4 |
+| [Tax code history example (CSV)](./tax-code-history-example.csv) | Data Analyst | M4 |
 
 Add a row when you add a document. If a handbook page and a numbered
 deliverable disagree, the deliverable is the contract and the handbook is

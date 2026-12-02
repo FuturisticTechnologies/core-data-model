@@ -205,6 +205,13 @@ async def init_local_database() -> None:
                     )
                 )
 
+            # Postgres gets the statutory reference rows from migration
+            # 20261202_0003; SQLite has no migrations, so seed them here.
+            if is_sqlite:
+                from app.core.statutory_reference import seed_statutory_reference
+
+                await seed_statutory_reference(session)
+
             await session.commit()
     except (SQLAlchemyError, OSError) as exc:
         # asyncpg raises a bare OSError when nothing is listening on the port.
