@@ -1,0 +1,4 @@
+source_code,label,evidence_held,who_records,source_reference_required,notes
+P45,P45 from previous employer,"P45 part 1A/1B/2/3 details: leaving date and tax code","Payroll admin at start of employment",yes,"Supplied by the employee. The code on it is used until HMRC instructs otherwise."
+P6_P9_NOTICE,HMRC notice (P6 or P9),"HMRC tax code notice (P6 issued to the employee and employer, P9 issued to the employer)","Payroll admin, or a notice import in M6","yes - notice reference and issue date","Issued by HMRC. Distinguished from manual entries because it is HMRC's instruction, not a keyed change."
+MANUAL,Manual entry,"Free-text reason and any supporting document held outside the system","Payroll admin with the tenant payroll role",yes - reason text,"Used for corrections. Each one is audited with the acting principal, and reconciliation can filter these out."

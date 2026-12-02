@@ -1,0 +1,88 @@
+table,column,type,nullable,primary_key,foreign_key,default,indexed,unique_with,tenant_id_column
+audit_logs,occurred_at,TIMESTAMP WITH TIME ZONE,no,no,,now(),yes,,no
+audit_logs,actor_user_id,UUID,yes,no,,,yes,,no
+audit_logs,actor_ip,VARCHAR(45),yes,no,,,no,,no
+audit_logs,event_type,VARCHAR(100),no,no,,,yes,,no
+audit_logs,entity_type,VARCHAR(100),no,no,,,no,,no
+audit_logs,entity_id,VARCHAR(100),no,no,,,yes,,no
+audit_logs,payload,JSON,no,no,,{},no,,no
+audit_logs,id,UUID,no,yes,,generated (application-side),no,,no
+employees,tenant_id,UUID,no,no,tenants.id,,yes,"email, employee_number, national_insurance_number",yes
+employees,employee_number,VARCHAR(40),no,no,,,no,tenant_id,no
+employees,first_name,VARCHAR(100),no,no,,,no,,no
+employees,last_name,VARCHAR(100),no,no,,,no,,no
+employees,email,VARCHAR(255),no,no,,,yes,tenant_id,no
+employees,national_insurance_number,VARCHAR(9),no,no,,,yes,tenant_id,no
+employees,tax_code,VARCHAR(10),no,no,,1257L,no,,no
+employees,ni_category,VARCHAR(1),no,no,,A,no,,no
+employees,employment_start_date,DATE,no,no,,,no,,no
+employees,employment_status,VARCHAR(20),no,no,,active,no,,no
+employees,job_title,VARCHAR(150),yes,no,,,no,,no
+employees,id,UUID,no,yes,,generated (application-side),no,,no
+employees,created_at,TIMESTAMP WITH TIME ZONE,no,no,,now(),no,,no
+employees,updated_at,TIMESTAMP WITH TIME ZONE,no,no,,now(),no,,no
+employment_contracts,tenant_id,UUID,no,no,tenants.id,,yes,,yes
+employment_contracts,employee_id,UUID,no,no,employees.id,,yes,effective_from,no
+employment_contracts,contract_type,VARCHAR(32),no,no,,permanent,no,,no
+employment_contracts,pay_frequency,VARCHAR(20),no,no,,monthly,no,,no
+employment_contracts,annual_salary,"NUMERIC(14, 2)",yes,no,,,no,,no
+employment_contracts,weekly_hours,"NUMERIC(5, 2)",yes,no,,,no,,no
+employment_contracts,effective_from,DATE,no,no,,,no,employee_id,no
+employment_contracts,effective_to,DATE,yes,no,,,no,,no
+employment_contracts,currency,VARCHAR(3),no,no,,GBP,no,,no
+employment_contracts,is_primary,BOOLEAN,no,no,,True,no,,no
+employment_contracts,id,UUID,no,yes,,generated (application-side),no,,no
+employment_contracts,created_at,TIMESTAMP WITH TIME ZONE,no,no,,now(),no,,no
+employment_contracts,updated_at,TIMESTAMP WITH TIME ZONE,no,no,,now(),no,,no
+idempotency_keys,key,VARCHAR(128),no,no,,,yes,"method, path",no
+idempotency_keys,method,VARCHAR(10),no,no,,,no,"key, path",no
+idempotency_keys,path,VARCHAR(255),no,no,,,no,"key, method",no
+idempotency_keys,request_hash,VARCHAR(64),no,no,,,no,,no
+idempotency_keys,status_code,INTEGER,no,no,,201,no,,no
+idempotency_keys,response_body,JSON,no,no,,,no,,no
+idempotency_keys,tenant_id,UUID,yes,no,tenants.id,,yes,,yes
+idempotency_keys,created_at,TIMESTAMP WITH TIME ZONE,no,no,,now(),no,,no
+idempotency_keys,expires_at,TIMESTAMP WITH TIME ZONE,yes,no,,,no,,no
+idempotency_keys,id,UUID,no,yes,,generated (application-side),no,,no
+permissions,code,VARCHAR(100),no,no,,,yes,,no
+permissions,description,VARCHAR(255),no,no,,,no,,no
+permissions,id,UUID,no,yes,,generated (application-side),no,,no
+permissions,created_at,TIMESTAMP WITH TIME ZONE,no,no,,now(),no,,no
+permissions,updated_at,TIMESTAMP WITH TIME ZONE,no,no,,now(),no,,no
+role_permissions,role_id,UUID,no,no,roles.id,,yes,permission_id,no
+role_permissions,permission_id,UUID,no,no,permissions.id,,yes,role_id,no
+role_permissions,id,UUID,no,yes,,generated (application-side),no,,no
+roles,code,VARCHAR(64),no,no,,,yes,,no
+roles,name,VARCHAR(120),no,no,,,no,,no
+roles,description,VARCHAR(255),yes,no,,,no,,no
+roles,is_system,BOOLEAN,no,no,,True,no,,no
+roles,id,UUID,no,yes,,generated (application-side),no,,no
+roles,created_at,TIMESTAMP WITH TIME ZONE,no,no,,now(),no,,no
+roles,updated_at,TIMESTAMP WITH TIME ZONE,no,no,,now(),no,,no
+tenants,name,VARCHAR(200),no,no,,,no,,no
+tenants,legal_name,VARCHAR(255),no,no,,,no,,no
+tenants,slug,VARCHAR(80),no,no,,,yes,,no
+tenants,company_registration_number,VARCHAR(32),yes,no,,,no,,no
+tenants,paye_reference,VARCHAR(32),yes,no,,,no,,no
+tenants,accounts_office_reference,VARCHAR(32),yes,no,,,no,,no
+tenants,default_pay_frequency,VARCHAR(20),no,no,,monthly,no,,no
+tenants,status,VARCHAR(20),no,no,,active,no,,no
+tenants,id,UUID,no,yes,,generated (application-side),no,,no
+tenants,created_at,TIMESTAMP WITH TIME ZONE,no,no,,now(),no,,no
+tenants,updated_at,TIMESTAMP WITH TIME ZONE,no,no,,now(),no,,no
+user_tenant_roles,user_id,UUID,no,no,users.id,,yes,"role_id, tenant_id",no
+user_tenant_roles,tenant_id,UUID,no,no,tenants.id,,yes,"role_id, user_id",yes
+user_tenant_roles,role_id,UUID,no,no,roles.id,,yes,"tenant_id, user_id",no
+user_tenant_roles,is_active,BOOLEAN,no,no,,True,no,,no
+user_tenant_roles,id,UUID,no,yes,,generated (application-side),no,,no
+user_tenant_roles,created_at,TIMESTAMP WITH TIME ZONE,no,no,,now(),no,,no
+user_tenant_roles,updated_at,TIMESTAMP WITH TIME ZONE,no,no,,now(),no,,no
+users,email,VARCHAR(255),no,no,,,yes,,no
+users,full_name,VARCHAR(255),no,no,,,no,,no
+users,hashed_password,VARCHAR(255),no,no,,,no,,no
+users,role,VARCHAR(32),no,no,,viewer,no,,no
+users,is_active,BOOLEAN,no,no,,True,no,,no
+users,is_superuser,BOOLEAN,no,no,,False,no,,no
+users,id,UUID,no,yes,,generated (application-side),no,,no
+users,created_at,TIMESTAMP WITH TIME ZONE,no,no,,now(),no,,no
+users,updated_at,TIMESTAMP WITH TIME ZONE,no,no,,now(),no,,no
