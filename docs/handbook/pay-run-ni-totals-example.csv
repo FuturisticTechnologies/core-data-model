@@ -1,0 +1,4 @@
+"record_type","employee_number","gross_pay","employee_ni","employer_ni","gross_earnings","employee_ni_total","employer_ni_total","employer_payroll_cost"
+"line","EMP-001","2500.00","116.16","312.45","","","",""
+"line","EMP-002","1800.00","60.16","207.45","","","",""
+"run","","","","","4300.00","176.32","519.90","4819.90"
