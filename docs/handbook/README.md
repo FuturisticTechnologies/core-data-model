@@ -13,7 +13,8 @@ changes.
 |---|---|---|
 | [Developer workflow](./developer-workflow.md) | DevOps | M1 |
 | [Data dictionary](./data-dictionary.md) | Data Analyst | M2 |
-| [Pay run reconciliation export](./reconciliation-export.md) | Data Analyst | M3 |
+| [PAYE reference data (2026/27)](./paye-reference-data.md) | Data Analyst | M4 |
+| [PAYE reference seed (CSV)](./paye-reference-data.csv) | Data Analyst | M4 |
 
 Add a row when you add a document. If a handbook page and a numbered
 deliverable disagree, the deliverable is the contract and the handbook is
