@@ -13,6 +13,9 @@ changes.
 |---|---|---|
 | [Developer workflow](./developer-workflow.md) | DevOps | M1 |
 | [Data dictionary](./data-dictionary.md) | Data Analyst | M2 |
+| [National Insurance reference data (2026/27)](./ni-reference-data.md) | Data Analyst | M5 |
+| [NI thresholds (CSV)](./ni-reference-data.csv) | Data Analyst | M5 |
+| [NI category rates (CSV)](./ni-category-rates.csv) | Data Analyst | M5 |
 | [Tax code history](./tax-code-history.md) | Data Analyst | M4 |
 | [Tax code sources (CSV)](./tax-code-sources.csv) | Data Analyst | M4 |
 | [Tax code history example (CSV)](./tax-code-history-example.csv) | Data Analyst | M4 |

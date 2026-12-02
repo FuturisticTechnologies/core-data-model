@@ -1,0 +1,9 @@
+category,label,employee_rate_pt_to_uel_pct,employee_rate_above_uel_pct,employer_rate_st_to_ust_pct,employer_rate_above_ust_pct,upper_secondary_threshold_code,valid_from,valid_to,source_note
+A,Standard employee,8,2,15,15,,2026-04-06,2027-04-05,"Category A: employee 8% between PT and UEL, 2% above; employer 15% above ST."
+B,Married women and widows reduced rate,1.85,2,15,15,,2026-04-06,2027-04-05,"Category B: employee 1.85% between PT and UEL, 2% above; employer 15% above ST."
+C,Over State Pension age,0,0,15,15,,2026-04-06,2027-04-05,"Category C: no employee contributions; employer 15% above ST."
+H,Apprentice under 25,8,2,0,15,UST_APPRENTICE,2026-04-06,2027-04-05,"Category H: employee 8%/2%; employer 0% from ST to the apprentice upper secondary threshold, 15% above it."
+J,Employee can defer National Insurance,2,2,15,15,,2026-04-06,2027-04-05,"Category J: employee 2%/2%; employer 15% above ST."
+M,Under 21,8,2,0,15,UST_UNDER21,2026-04-06,2027-04-05,"Category M: employee 8%/2%; employer 0% from ST to the under-21 upper secondary threshold, 15% above it."
+V,Veteran in first civilian job,8,2,0,15,UST_VETERAN,2026-04-06,2027-04-05,"Category V: employee 8%/2%; employer 0% from ST to the veterans upper secondary threshold, 15% above it."
+Z,Under 21 can defer National Insurance,2,2,0,15,UST_UNDER21,2026-04-06,2027-04-05,"Category Z: employee 2%/2%; employer 0% from ST to the under-21 upper secondary threshold, 15% above it."
