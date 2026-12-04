@@ -48,6 +48,60 @@ export interface Tenant {
   updated_at: string;
 }
 
+export interface EmploymentContract {
+  id: string;
+  tenant_id: string;
+  employee_id: string;
+  contract_type: string;
+  pay_frequency: string;
+  annual_salary: string | null;
+  weekly_hours: string | null;
+  effective_from: string;
+  effective_to: string | null;
+  currency: string;
+  is_primary: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EmployeeCreate {
+  tenant_id?: string | null;
+  employee_number?: string | null;
+  first_name: string;
+  last_name: string;
+  email: string;
+  national_insurance_number: string;
+  tax_code?: string;
+  ni_category?: string;
+  employment_start_date: string;
+  employment_status?: string;
+  job_title?: string | null;
+}
+
+export interface EmploymentContractCreate {
+  tenant_id?: string | null;
+  employee_id: string;
+  contract_type?: string;
+  pay_frequency?: string;
+  annual_salary?: number | null;
+  weekly_hours?: number | null;
+  effective_from: string;
+  effective_to?: string | null;
+  currency?: string;
+  is_primary?: boolean;
+}
+
+export interface TenantCreate {
+  name: string;
+  legal_name: string;
+  slug: string;
+  company_registration_number?: string | null;
+  paye_reference?: string | null;
+  accounts_office_reference?: string | null;
+  default_pay_frequency?: string;
+  status?: string;
+}
+
 export interface PayFrequency {
   code: string;
   label: string;
@@ -102,8 +156,32 @@ export class ApiService {
     return this.http.get<Employee[]>(`${this.base}/employees`);
   }
 
+  getEmployee(id: string): Observable<Employee> {
+    return this.http.get<Employee>(`${this.base}/employees/${id}`);
+  }
+
+  createEmployee(payload: EmployeeCreate): Observable<Employee> {
+    return this.http.post<Employee>(`${this.base}/employees`, payload);
+  }
+
   listTenants(): Observable<Tenant[]> {
     return this.http.get<Tenant[]>(`${this.base}/tenants`);
+  }
+
+  createTenant(payload: TenantCreate): Observable<Tenant> {
+    return this.http.post<Tenant>(`${this.base}/tenants`, payload);
+  }
+
+  listEmploymentContracts(): Observable<EmploymentContract[]> {
+    return this.http.get<EmploymentContract[]>(`${this.base}/employment-contracts`);
+  }
+
+  getEmploymentContract(id: string): Observable<EmploymentContract> {
+    return this.http.get<EmploymentContract>(`${this.base}/employment-contracts/${id}`);
+  }
+
+  createEmploymentContract(payload: EmploymentContractCreate): Observable<EmploymentContract> {
+    return this.http.post<EmploymentContract>(`${this.base}/employment-contracts`, payload);
   }
 
   framework(): Observable<PayrollFramework> {
