@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 
+import { IDEMPOTENCY_KEY } from '../http/idempotency-key';
 import { ApiService } from './api.service';
 
 describe('ApiService', () => {
@@ -22,6 +23,13 @@ describe('ApiService', () => {
     api.getEmployee('e1').subscribe();
     const req = http.expectOne('/api/v1/employees/e1');
     expect(req.request.method).toBe('GET');
+    req.flush({});
+  });
+
+  it('passes an explicit idempotency key through the request context', () => {
+    api.createEmployee({} as never, 'key-1').subscribe();
+    const req = http.expectOne('/api/v1/employees');
+    expect(req.request.context.get(IDEMPOTENCY_KEY)).toBe('key-1');
     req.flush({});
   });
 
