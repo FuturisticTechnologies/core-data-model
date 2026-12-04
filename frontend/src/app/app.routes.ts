@@ -22,6 +22,12 @@ export const appRoutes: Routes = [
       import('./features/employees/employees.component').then((m) => m.EmployeesComponent),
   },
   {
+    path: 'employees/new',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/employees/employee-form.component').then((m) => m.EmployeeFormComponent),
+  },
+  {
     path: 'framework',
     canActivate: [authGuard],
     loadComponent: () =>

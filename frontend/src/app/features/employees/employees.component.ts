@@ -1,20 +1,24 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { ApiService, Employee } from '../../core/services/api.service';
 
 @Component({
   selector: 'pf-employees',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="pf-page">
-      <header>
-        <h1>Employees</h1>
-        <p class="pf-muted">
-          Milestone 2 employee structure with tenant scope, employee number and NI category.
-        </p>
+      <header class="pf-page__header">
+        <div>
+          <h1>Employees</h1>
+          <p class="pf-muted">
+            Milestone 2 employee structure with tenant scope, employee number and NI category.
+          </p>
+        </div>
+        <a class="pf-button" routerLink="/employees/new">New employee</a>
       </header>
 
       @if (loading()) {
@@ -24,10 +28,7 @@ import { ApiService, Employee } from '../../core/services/api.service';
       } @else if (employees().length === 0) {
         <div class="pf-empty">
           <p>No employees yet.</p>
-          <p class="pf-muted">
-            Use <code>POST /api/v1/employees</code> to create one. See OpenAPI docs at
-            <a href="http://127.0.0.1:8000/docs" target="_blank" rel="noopener">/docs</a>.
-          </p>
+          <p class="pf-muted">Use <strong>New employee</strong> to add the first one.</p>
         </div>
       } @else {
         <div class="pf-table-wrap">
@@ -71,6 +72,28 @@ import { ApiService, Employee } from '../../core/services/api.service';
 
       h1 {
         margin: 0 0 4px;
+      }
+
+      .pf-page__header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 16px;
+      }
+
+      .pf-button {
+        background: var(--pf-color-primary);
+        color: #fff;
+        padding: 10px 16px;
+        border-radius: var(--pf-radius);
+        font-weight: 600;
+        font-size: 14px;
+        white-space: nowrap;
+
+        &:hover {
+          background: var(--pf-color-primary-strong);
+          text-decoration: none;
+        }
       }
 
       .pf-muted {
