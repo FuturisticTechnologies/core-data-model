@@ -1,0 +1,4 @@
+pay_run_id,scheme,payment_count,worker_count,statutory_paid,recoverable_amount,compensation_amount,total_claimable
+PR-2026-06-M1,SSP,2,2,369.75,0.00,0.00,0.00
+PR-2026-06-M1,SMP,2,1,1500.50,1380.46,45.02,1425.48
+PR-2026-06-M1,SPP,1,1,194.32,178.77,5.83,184.60
