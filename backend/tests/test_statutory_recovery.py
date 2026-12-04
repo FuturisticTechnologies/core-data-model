@@ -53,6 +53,18 @@ def test_rate_in_force_on_boundary_dates(code: str, on: date, percent: str) -> N
     assert rate_in_force(code, on).percent == Decimal(percent)
 
 
+def test_every_recoverable_scheme_has_both_rates_for_every_seeded_year() -> None:
+    # A scheme missing either rate for a year would silently skip compensation.
+    for scheme in ("SMP", "SPP"):
+        for tax_year in ("2025/26", "2026/27"):
+            codes = {
+                row.code
+                for row in RECOVERY_RATE_ROWS
+                if row.scheme == scheme and row.tax_year == tax_year
+            }
+            assert codes == {f"{scheme}_RECOVERY_PERCENT", f"{scheme}_COMPENSATION_PERCENT"}
+
+
 def test_rate_in_force_cites_its_tax_year_and_source() -> None:
     rate = rate_in_force("SMP_RECOVERY_PERCENT", date(2026, 6, 1))
     assert rate.tax_year == "2026/27"

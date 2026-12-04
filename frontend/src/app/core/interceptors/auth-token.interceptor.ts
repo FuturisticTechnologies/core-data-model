@@ -5,7 +5,7 @@ import { catchError, throwError } from 'rxjs';
 
 import { AuthService } from '../services/auth.service';
 
-const PROTECTED_API_PATHS = ['/tenants', '/employees', '/employment-contracts', '/framework'];
+export const PROTECTED_API_PATHS = ['/tenants', '/employees', '/employment-contracts', '/framework'];
 
 export const authTokenInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);

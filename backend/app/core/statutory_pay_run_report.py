@@ -151,7 +151,7 @@ class PayRunReport:
         for totals in self.schemes:
             if totals.scheme is scheme:
                 return totals
-        raise KeyError(scheme)
+        raise KeyError(f"no totals for scheme {scheme}")
 
     @property
     def statutory_paid(self) -> Decimal:

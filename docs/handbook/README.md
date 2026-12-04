@@ -13,6 +13,17 @@ changes.
 |---|---|---|
 | [Developer workflow](./developer-workflow.md) | DevOps | M1 |
 | [Data dictionary](./data-dictionary.md) | Data Analyst | M2 |
+| [National Insurance reference data (2026/27)](./ni-reference-data.md) | Data Analyst | M5 |
+| [NI thresholds (CSV)](./ni-reference-data.csv) | Data Analyst | M5 |
+| [NI category rates (CSV)](./ni-category-rates.csv) | Data Analyst | M5 |
+| [NI category catalogue (2026/27)](./ni-category-catalog.md) | Data Analyst | M5 |
+| [NI category catalogue (CSV)](./ni-category-catalog.csv) | Data Analyst | M5 |
+| [Pay run NI totals and employer cost](./pay-run-ni-totals.md) | Data Analyst | M5 |
+| [Pay run NI totals (field definitions)](./pay-run-ni-totals.csv) | Data Analyst | M5 |
+| [Pay run NI totals example (CSV)](./pay-run-ni-totals-example.csv) | Data Analyst | M5 |
+| [Tax code history](./tax-code-history.md) | Data Analyst | M4 |
+| [Tax code sources (CSV)](./tax-code-sources.csv) | Data Analyst | M4 |
+| [Tax code history example (CSV)](./tax-code-history-example.csv) | Data Analyst | M4 |
 
 Add a row when you add a document. If a handbook page and a numbered
 deliverable disagree, the deliverable is the contract and the handbook is
