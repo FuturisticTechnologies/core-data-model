@@ -10,6 +10,7 @@ import {
 import { RouterLink } from '@angular/router';
 
 import { ApiService, Employee } from '../../core/services/api.service';
+import { PaginatorComponent } from '../../shared/paginator/paginator.component';
 import {
   SortDirection,
   SortKey,
@@ -20,7 +21,7 @@ import {
 @Component({
   selector: 'pf-employees',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, PaginatorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="pf-page">
@@ -101,6 +102,17 @@ import {
             <p class="pf-no-match">No employees match your search.</p>
           }
         </div>
+
+        <pf-paginator
+          [offset]="offset()"
+          [limit]="pageSize()"
+          [count]="employees().length"
+          [hasNext]="hasNext()"
+          [disabled]="busy()"
+          (previous)="previousPage()"
+          (next)="nextPage()"
+          (limitChange)="changePageSize($event)"
+        />
       }
     </section>
   `,
@@ -215,6 +227,10 @@ export class EmployeesComponent implements OnInit {
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
 
+  readonly busy = signal(false);
+  readonly pageSize = signal(25);
+  readonly offset = signal(0);
+
   readonly query = signal('');
   readonly status = signal('');
   readonly sortKey = signal<SortKey | null>(null);
@@ -230,6 +246,14 @@ export class EmployeesComponent implements OnInit {
     { key: 'employment_start_date', label: 'Start date' },
     { key: 'job_title', label: 'Role' },
   ];
+
+  // Offset of the final page once discovered; the API does not return a total count.
+  private readonly lastOffset = signal<number | null>(null);
+
+  readonly hasNext = computed(() => {
+    const last = this.lastOffset();
+    return last !== null ? this.offset() < last : this.employees().length >= this.pageSize();
+  });
 
   readonly statuses = computed(() =>
     [...new Set(this.employees().map((e) => e.employment_status))].sort(),
@@ -267,14 +291,46 @@ export class EmployeesComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.api.listEmployees().subscribe({
+    this.load();
+  }
+
+  nextPage(): void {
+    this.offset.update((o) => o + this.pageSize());
+    this.load();
+  }
+
+  previousPage(): void {
+    this.offset.update((o) => Math.max(0, o - this.pageSize()));
+    this.load();
+  }
+
+  changePageSize(size: number): void {
+    this.pageSize.set(size);
+    this.offset.set(0);
+    this.lastOffset.set(null);
+    this.load();
+  }
+
+  private load(): void {
+    this.busy.set(true);
+    this.api.listEmployees({ limit: this.pageSize(), offset: this.offset() }).subscribe({
       next: (list) => {
+        if (list.length === 0 && this.offset() > 0) {
+          // The previous page was exactly full: step back and remember where the data ends.
+          const previous = Math.max(0, this.offset() - this.pageSize());
+          this.lastOffset.set(previous);
+          this.offset.set(previous);
+          this.load();
+          return;
+        }
         this.employees.set(list);
         this.loading.set(false);
+        this.busy.set(false);
       },
       error: (err) => {
         this.error.set(err?.message ?? 'Unknown error');
         this.loading.set(false);
+        this.busy.set(false);
       },
     });
   }
