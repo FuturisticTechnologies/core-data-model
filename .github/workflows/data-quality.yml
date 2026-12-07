@@ -16,6 +16,9 @@ on:
       - "backend/app/core/data_quality.py"
       - "backend/app/schemas/employee.py"  # NI number pattern DQ-01 re-applies
       - "backend/tests/test_data_quality.py"
+      - "backend/tests/test_statutory_data_quality.py"
+      - "backend/app/core/statutory_reference.py"  # max weeks DQ-07 must match
+      - "docs/handbook/statutory-payment-data-quality.sql"
       - ".github/workflows/data-quality.yml"
 
 permissions:
