@@ -1,0 +1,10 @@
+[FAIL] DQ-05  every statutory payment has a recorded eligibility assessment  (3 rows)
+    tenant=TEN-A pay_run=PR-2026-06-M1 worker=WKR-202
+    tenant=TEN-B pay_run=PR-2026-06-M1 worker=WKR-303
+    tenant=TEN-B pay_run=PR-2026-06-M1 worker=WKR-303
+[PASS] DQ-06  every statutory payment belongs to an existing tenant
+[FAIL] DQ-07  no worker is paid beyond the maximum entitlement for the scheme  (1 rows)
+    tenant=TEN-B pay_run=PR-2026-06-M1 worker=WKR-303
+[PASS] DQ-08  statutory payment evidence totals equal the sum of the payment lines
+
+2 check(s) found rows that should not exist.
