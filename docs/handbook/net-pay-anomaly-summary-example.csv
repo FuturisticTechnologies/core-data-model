@@ -1,0 +1,6 @@
+﻿"run_id","previous_run_id","reason","employees","total_movement","total_absolute_movement"
+"R-06","R-05","new_starter","1","1800.00","1800.00"
+"R-06","R-05","leaver","1","-2000.00","2000.00"
+"R-06","R-05","rate_change","1","400.00","400.00"
+"R-06","R-05","unexplained","2","-1500.00","1500.00"
+"R-06","R-05","all","5","-1300.00","5700.00"
