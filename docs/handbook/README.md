@@ -24,6 +24,9 @@ changes.
 | [Tax code history](./tax-code-history.md) | Data Analyst | M4 |
 | [Tax code sources (CSV)](./tax-code-sources.csv) | Data Analyst | M4 |
 | [Tax code history example (CSV)](./tax-code-history-example.csv) | Data Analyst | M4 |
+| [Month-on-month payroll variance report](./payroll-variance-report.md) | Data Analyst | M10 |
+| [Payroll variance export (columns)](./payroll-variance-columns.csv) | Data Analyst | M10 |
+| [Payroll variance export example (CSV)](./payroll-variance-example.csv) | Data Analyst | M10 |
 
 Add a row when you add a document. If a handbook page and a numbered
 deliverable disagree, the deliverable is the contract and the handbook is

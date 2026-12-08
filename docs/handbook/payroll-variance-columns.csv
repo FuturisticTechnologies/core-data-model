@@ -1,0 +1,21 @@
+position,column,employee_row,comparable_total_row,total_row,type,description
+1,row_type,constant,constant,constant,text,"employee, comparable_total or total"
+2,pay_run_id,yes,yes,yes,uuid,Pay run the report is for
+3,employee_number,yes,empty,empty,text,Employee number from the run line
+4,status,yes,empty,empty,text,comparable or not_comparable
+5,prior_runs,yes,empty,empty,integer,"Prior comparable runs found, up to 3"
+6,flagged,yes,empty,empty,text,"yes when any measure reaches the threshold, else no"
+7,causes,yes,empty,empty,text,"Likely causes, joined with semicolons; empty when none known"
+8,reason,yes,empty,empty,text,"Why the employee is not comparable; empty when comparable"
+9,gross_current,yes,sum_of_comparable,sum_of_all_employees,money,Current run gross pay
+10,gross_baseline,yes_if_comparable,sum_of_comparable,empty,money,Average gross pay over the previous three comparable runs
+11,gross_variance,yes_if_comparable,sum_of_comparable,empty,money,Current less baseline gross pay
+12,gross_variance_pct,yes_if_comparable,empty,empty,percent,"Variance as a percentage of the baseline; empty when the baseline is zero"
+13,deductions_current,yes,sum_of_comparable,sum_of_all_employees,money,Current run total deductions
+14,deductions_baseline,yes_if_comparable,sum_of_comparable,empty,money,Average total deductions over the previous three comparable runs
+15,deductions_variance,yes_if_comparable,sum_of_comparable,empty,money,Current less baseline total deductions
+16,deductions_variance_pct,yes_if_comparable,empty,empty,percent,"Variance as a percentage of the baseline; empty when the baseline is zero"
+17,net_current,yes,sum_of_comparable,sum_of_all_employees,money,Current run net pay
+18,net_baseline,yes_if_comparable,sum_of_comparable,empty,money,Average net pay over the previous three comparable runs
+19,net_variance,yes_if_comparable,sum_of_comparable,empty,money,Current less baseline net pay
+20,net_variance_pct,yes_if_comparable,empty,empty,percent,"Variance as a percentage of the baseline; empty when the baseline is zero"
