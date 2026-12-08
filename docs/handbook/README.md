@@ -42,6 +42,8 @@ changes.
 | [Devolved income tax example (CSV)](./devolved-income-tax-example.csv) | Data Analyst | PLAT |
 | [Synthetic payroll dataset for performance and volume testing](./synthetic-payroll-dataset.md) | Data Analyst | M11 |
 | [Synthetic payroll workers example (CSV)](./synthetic-payroll-workers-example.csv) | Data Analyst | M11 |
+| [Operations dashboard page](./operations-dashboard.md) | Data Analyst | M10 |
+| [Operations dashboard export example (CSV)](./operations-dashboard-example.csv) | Data Analyst | M10 |
 
 Add a row when you add a document. If a handbook page and a numbered
 deliverable disagree, the deliverable is the contract and the handbook is
