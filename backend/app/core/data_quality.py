@@ -26,12 +26,14 @@ checks re-apply those rules to what is actually stored:
 They are counts, not samples. A check either finds nothing or it names how
 much there is to look at.
 """
+
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from sqlalchemy import Connection, Row, text
+from sqlalchemy import inspect as sa_inspect
 
 from app.models.base import Base
 from app.schemas.employee import NI_NUMBER_RE
@@ -56,21 +58,54 @@ class Check:
     title: str
     sql: str
     row_is_valid: Callable[[Row[tuple[object, ...]]], bool] | None = None
+    #: Tables the check reads. If any is missing the check is NOT RUN, not
+    #: passed: a schema that lacks the table has not been checked at all.
+    requires: tuple[str, ...] = ()
+    #: Optional query naming the offending records as ``tenant_id``,
+    #: ``pay_run_id`` and ``employee_id`` - identifiers only, never amounts.
+    detail_sql: str | None = None
+
+
+#: How many offending records a FAIL line names before it stops listing them.
+DETAIL_LIMIT = 20
 
 
 @dataclass(frozen=True)
 class CheckResult:
     check: Check
     offending_rows: int
+    #: Why the check could not run, e.g. a missing table. Set means NOT RUN.
+    not_run_reason: str | None = None
+    #: Up to ``DETAIL_LIMIT`` identifier tuples, in ``detail_sql`` column order.
+    details: tuple[tuple[object, ...], ...] = ()
+
+    @property
+    def status(self) -> str:
+        if self.not_run_reason is not None:
+            return "NOT RUN"
+        return "PASS" if self.offending_rows == 0 else "FAIL"
 
     @property
     def passed(self) -> bool:
-        return self.offending_rows == 0
+        return self.status == "PASS"
 
     def __str__(self) -> str:
-        status = "PASS" if self.passed else "FAIL"
+        if self.not_run_reason is not None:
+            return f"[NOT RUN] {self.check.code}  {self.check.title}  " f"({self.not_run_reason})"
         detail = "" if self.passed else f"  ({self.offending_rows} rows)"
-        return f"[{status}] {self.check.code}  {self.check.title}{detail}"
+        return f"[{self.status}] {self.check.code}  {self.check.title}{detail}"
+
+    def detail_lines(self) -> list[str]:
+        """One line per named record: tenant, pay run and worker. No figures."""
+        lines = [
+            "    tenant={} pay_run={} worker={}".format(
+                *(value if value is not None else "-" for value in row)
+            )
+            for row in self.details
+        ]
+        if self.offending_rows > len(self.details):
+            lines.append(f"    ... and {self.offending_rows - len(self.details)} more")
+        return lines
 
 
 def tenant_scoped_tables() -> tuple[str, ...]:
@@ -80,20 +115,14 @@ def tenant_scoped_tables() -> tuple[str, ...]:
     it is mapped, which is the only way a list like this stays true.
     """
     return tuple(
-        sorted(
-            name
-            for name, table in Base.metadata.tables.items()
-            if "tenant_id" in table.columns
-        )
+        sorted(name for name, table in Base.metadata.tables.items() if "tenant_id" in table.columns)
     )
 
 
 def _orphan_check(table: str) -> Check:
     # A nullable tenant column is allowed to be NULL but is never allowed to
     # name a tenant that does not exist.
-    null_clause = (
-        "" if table in NULLABLE_TENANT_TABLES else " OR t.tenant_id IS NULL"
-    )
+    null_clause = "" if table in NULLABLE_TENANT_TABLES else " OR t.tenant_id IS NULL"
     return Check(
         code=f"TI-01/{table}",
         title=f"{table} rows all resolve to an existing tenant",
@@ -186,6 +215,127 @@ CONTRACT_DATES_ORDERED = Check(
 )
 
 
+#: Maximum weeks of each scheme a worker can be paid in one entitlement spell.
+#: SSP 28 weeks; SMP 39 weeks (6 at the higher rate + 33 at the flat rate);
+#: SPP 2 weeks. The values match ``SEED_ROWS`` in ``statutory_reference``, and
+#: ``test_statutory_data_quality`` keeps the two in step.
+STATUTORY_MAX_WEEKS: dict[str, int] = {"SSP": 28, "SMP": 39, "SPP": 2}
+
+_STATUTORY_MAX_WEEKS_CTE = (
+    "WITH limit_weeks(scheme, max_weeks) AS (VALUES "
+    + ", ".join(f"('{scheme}', {weeks})" for scheme, weeks in STATUTORY_MAX_WEEKS.items())
+    + ")"
+)
+
+#: Each payment must trace to an assessment of that worker, for that scheme,
+#: in that run. A payment without one was made without a recorded eligibility.
+STATUTORY_ELIGIBILITY_RECORDED = Check(
+    code="DQ-05",
+    title="every statutory payment has a recorded eligibility assessment",
+    requires=("statutory_payments", "eligibility_assessments"),
+    sql=(
+        "SELECT COUNT(*) FROM statutory_payments AS p "
+        "LEFT JOIN eligibility_assessments AS e "
+        "ON e.tenant_id = p.tenant_id AND e.employee_id = p.employee_id "
+        "AND e.pay_run_id = p.pay_run_id AND e.scheme = p.scheme "
+        "WHERE e.id IS NULL"
+    ),
+    detail_sql=(
+        "SELECT p.tenant_id, p.pay_run_id, p.employee_id FROM statutory_payments AS p "
+        "LEFT JOIN eligibility_assessments AS e "
+        "ON e.tenant_id = p.tenant_id AND e.employee_id = p.employee_id "
+        "AND e.pay_run_id = p.pay_run_id AND e.scheme = p.scheme "
+        "WHERE e.id IS NULL "
+        f"ORDER BY p.tenant_id, p.pay_run_id, p.employee_id LIMIT {DETAIL_LIMIT}"
+    ),
+)
+
+#: A payment with no tenant, or one naming a tenant that does not exist, is not
+#: visible to any tenant's reporting and cannot be attributed in an audit.
+STATUTORY_TENANT_RESOLVES = Check(
+    code="DQ-06",
+    title="every statutory payment belongs to an existing tenant",
+    requires=("statutory_payments", "tenants"),
+    sql=(
+        "SELECT COUNT(*) FROM statutory_payments AS p "
+        "LEFT JOIN tenants AS t ON t.id = p.tenant_id "
+        "WHERE t.id IS NULL"
+    ),
+    detail_sql=(
+        "SELECT p.tenant_id, p.pay_run_id, p.employee_id FROM statutory_payments AS p "
+        "LEFT JOIN tenants AS t ON t.id = p.tenant_id "
+        "WHERE t.id IS NULL "
+        f"ORDER BY p.pay_run_id, p.employee_id LIMIT {DETAIL_LIMIT}"
+    ),
+)
+
+#: Entitlement is summed per worker, scheme and spell, so a worker split across
+#: two pay runs is still caught. The detail names the latest run in the spell.
+_STATUTORY_SPELLS_OVER_LIMIT = (
+    _STATUTORY_MAX_WEEKS_CTE + ", spells AS ("
+    "SELECT p.tenant_id, p.employee_id, p.scheme, p.entitlement_spell_id, "
+    "SUM(p.weeks) AS weeks_paid, MAX(p.pay_run_id) AS pay_run_id "
+    "FROM statutory_payments AS p "
+    "GROUP BY p.tenant_id, p.employee_id, p.scheme, p.entitlement_spell_id"
+    ") SELECT s.tenant_id, s.pay_run_id, s.employee_id FROM spells AS s "
+    "JOIN limit_weeks AS m ON m.scheme = s.scheme "
+    "WHERE s.weeks_paid > m.max_weeks"
+)
+
+STATUTORY_ENTITLEMENT_NOT_EXCEEDED = Check(
+    code="DQ-07",
+    title="no worker is paid beyond the maximum entitlement for the scheme",
+    requires=("statutory_payments",),
+    sql=f"SELECT COUNT(*) FROM ({_STATUTORY_SPELLS_OVER_LIMIT}) AS over",
+    detail_sql=(
+        f"{_STATUTORY_SPELLS_OVER_LIMIT} "
+        f"ORDER BY s.tenant_id, s.employee_id LIMIT {DETAIL_LIMIT}"
+    ),
+)
+
+#: The evidence row is what the payroll ledger says was paid for a run and
+#: scheme. The payment lines must add up to it, and a run with lines but no
+#: evidence row is a mismatch too. Compared to the penny.
+_STATUTORY_TOTAL_MISMATCHES = (
+    "WITH keys AS ("
+    "SELECT tenant_id, pay_run_id, scheme FROM statutory_payment_evidence "
+    "UNION SELECT tenant_id, pay_run_id, scheme FROM statutory_payments"
+    "), evidence AS ("
+    "SELECT tenant_id, pay_run_id, scheme, SUM(total_amount) AS evidence_total "
+    "FROM statutory_payment_evidence GROUP BY tenant_id, pay_run_id, scheme"
+    "), lines AS ("
+    "SELECT tenant_id, pay_run_id, scheme, SUM(amount) AS line_total "
+    "FROM statutory_payments GROUP BY tenant_id, pay_run_id, scheme"
+    ") SELECT k.tenant_id, k.pay_run_id FROM keys AS k "
+    "LEFT JOIN evidence AS e ON e.tenant_id = k.tenant_id "
+    "AND e.pay_run_id = k.pay_run_id AND e.scheme = k.scheme "
+    "LEFT JOIN lines AS l ON l.tenant_id = k.tenant_id "
+    "AND l.pay_run_id = k.pay_run_id AND l.scheme = k.scheme "
+    "WHERE COALESCE(e.evidence_total, 0) <> COALESCE(l.line_total, 0)"
+)
+
+STATUTORY_TOTALS_RECONCILE = Check(
+    code="DQ-08",
+    title="statutory payment evidence totals equal the sum of the payment lines",
+    requires=("statutory_payments", "statutory_payment_evidence"),
+    sql=f"SELECT COUNT(*) FROM ({_STATUTORY_TOTAL_MISMATCHES}) AS mismatch",
+    detail_sql=(
+        f"SELECT m.tenant_id, m.pay_run_id, NULL AS employee_id "
+        f"FROM ({_STATUTORY_TOTAL_MISMATCHES}) AS m "
+        f"ORDER BY m.tenant_id, m.pay_run_id LIMIT {DETAIL_LIMIT}"
+    ),
+)
+
+#: The statutory checks, in the order they are reported. They are part of the
+#: suite, so the scheduled run in ``data-quality.yml`` covers them too.
+STATUTORY_CHECKS: tuple[Check, ...] = (
+    STATUTORY_ELIGIBILITY_RECORDED,
+    STATUTORY_TENANT_RESOLVES,
+    STATUTORY_ENTITLEMENT_NOT_EXCEEDED,
+    STATUTORY_TOTALS_RECONCILE,
+)
+
+
 def build_checks() -> tuple[Check, ...]:
     """The full suite, in the order it is reported."""
     return (
@@ -196,6 +346,7 @@ def build_checks() -> tuple[Check, ...]:
         DUPLICATE_NI_NUMBER,
         CONTRACT_AMOUNTS_IN_RANGE,
         CONTRACT_DATES_ORDERED,
+        *STATUTORY_CHECKS,
     )
 
 
@@ -207,22 +358,47 @@ def _count_offending(connection: Connection, check: Check) -> int:
     return sum(1 for row in rows if not check.row_is_valid(row))
 
 
-def run_checks(connection: Connection) -> list[CheckResult]:
-    """Run every check against ``connection`` and return one result each.
+def _evaluate(connection: Connection, check: Check) -> CheckResult:
+    inspector = sa_inspect(connection)
+    missing = [table for table in check.requires if not inspector.has_table(table)]
+    if missing:
+        return CheckResult(
+            check=check,
+            offending_rows=0,
+            not_run_reason="table not found: " + ", ".join(missing),
+        )
+    count = _count_offending(connection, check)
+    details: tuple[tuple[object, ...], ...] = ()
+    if count and check.detail_sql is not None:
+        details = tuple(tuple(row) for row in connection.execute(text(check.detail_sql)))
+    return CheckResult(check=check, offending_rows=count, details=details)
+
+
+def run_checks(
+    connection: Connection,
+    checks: Iterable[Check] | None = None,
+) -> list[CheckResult]:
+    """Run ``checks`` (default: the whole suite) and return one result each.
+
+    A check whose tables are absent is reported NOT RUN rather than failing
+    with a database error, so the suite can run against any environment. NOT
+    RUN is not a pass: it is listed separately and never hidden.
 
     Read-only, and takes no locks worth the name, so it is safe against a
     live environment rather than only against a restored copy.
     """
-    results: list[CheckResult] = []
-    for check in build_checks():
-        results.append(
-            CheckResult(check=check, offending_rows=_count_offending(connection, check))
-        )
-    return results
+    selected = build_checks() if checks is None else tuple(checks)
+    return [_evaluate(connection, check) for check in selected]
 
 
 def failures(results: list[CheckResult]) -> list[CheckResult]:
-    return [result for result in results if not result.passed]
+    """Checks that ran and found rows that should not exist."""
+    return [result for result in results if result.status == "FAIL"]
+
+
+def not_run(results: list[CheckResult]) -> list[CheckResult]:
+    """Checks that could not run, usually because a table is not in this schema."""
+    return [result for result in results if result.status == "NOT RUN"]
 
 
 def main() -> int:
@@ -241,12 +417,21 @@ def main() -> int:
 
     for result in results:
         print(result)
+        if result.status == "FAIL":
+            for line in result.detail_lines():
+                print(line)
 
     found = failures(results)
+    skipped = not_run(results)
+    if skipped:
+        print(
+            f"\n{len(skipped)} check(s) NOT RUN - their tables are not in this schema. "
+            "They have not passed."
+        )
     if found:
         print(f"\n{len(found)} check(s) found rows that should not exist.")
         return 1
-    print(f"\nAll {len(results)} checks clean.")
+    print(f"\nAll {len(results) - len(skipped)} checks that ran are clean.")
     return 0
 
 

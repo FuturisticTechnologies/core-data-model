@@ -51,14 +51,162 @@ CONTRACT_TYPES = [
 ]
 
 NI_CATEGORIES = [
-    {"code": "A", "label": "Standard employee"},
-    {"code": "B", "label": "Married women and widows reduced rate"},
-    {"code": "C", "label": "Employees over State Pension age"},
-    {"code": "H", "label": "Apprentice under 25"},
-    {"code": "J", "label": "Employee can defer National Insurance"},
-    {"code": "M", "label": "Employee under 21"},
-    {"code": "V", "label": "Veteran in first civilian job"},
-    {"code": "Z", "label": "Employee under 21 can defer National Insurance"},
+    {
+        "code": "A",
+        "label": "Standard employee",
+        "description": (
+            "Standard Class 1 treatment: employee 8% between PT and UEL and 2% "
+            "above; employer 15% above the Secondary Threshold."
+        ),
+        "applicability": "Default category for employees with no special treatment.",
+    },
+    {
+        "code": "B",
+        "label": "Married women and widows reduced rate",
+        "description": (
+            "Reduced employee rate of 1.85% between PT and UEL and 2% above UEL; "
+            "employer 15% above the Secondary Threshold."
+        ),
+        "applicability": "Employees who hold the reduced-rate election.",
+    },
+    {
+        "code": "C",
+        "label": "Employees over State Pension age",
+        "description": (
+            "No employee contributions; employer 15% above the Secondary "
+            "Threshold."
+        ),
+        "applicability": "Employees over State Pension age.",
+    },
+    {
+        "code": "D",
+        "label": "Investment Zone — deferment",
+        "description": (
+            "Employee 2% between PT and UEL and 2% above; employer 0% up to the "
+            "Freeport and Investment Zone upper secondary threshold, 15% above "
+            "it."
+        ),
+        "applicability": "Deferment treatment for employees in an Investment Zone.",
+    },
+    {
+        "code": "E",
+        "label": "Investment Zone — married women and widows reduced rate",
+        "description": (
+            "Employee 1.85% between PT and UEL and 2% above; employer 0% up to "
+            "the Freeport and Investment Zone upper secondary threshold, 15% "
+            "above it."
+        ),
+        "applicability": "Investment Zone employees who hold the reduced-rate election.",
+    },
+    {
+        "code": "F",
+        "label": "Freeport",
+        "description": (
+            "Employee 8% between PT and UEL and 2% above; employer 0% up to the "
+            "Freeport and Investment Zone upper secondary threshold, 15% above "
+            "it."
+        ),
+        "applicability": (
+            "Employees in a Freeport. Qualifying criteria are not on the rates "
+            "page."
+        ),
+    },
+    {
+        "code": "H",
+        "label": "Apprentice under 25",
+        "description": (
+            "Employee 8% between PT and UEL and 2% above; employer 0% up to the "
+            "apprentice upper secondary threshold, 15% above it."
+        ),
+        "applicability": "Apprentices under 25.",
+    },
+    {
+        "code": "I",
+        "label": "Freeport — married women and widows reduced rate",
+        "description": (
+            "Employee 1.85% between PT and UEL and 2% above; employer 0% up to "
+            "the Freeport and Investment Zone upper secondary threshold, 15% "
+            "above it."
+        ),
+        "applicability": "Freeport employees who hold the reduced-rate election.",
+    },
+    {
+        "code": "J",
+        "label": "Employee can defer National Insurance",
+        "description": (
+            "Employee 2% between PT and UEL and 2% above; employer 15% above the "
+            "Secondary Threshold."
+        ),
+        "applicability": "Employees who can defer National Insurance.",
+    },
+    {
+        "code": "K",
+        "label": "Investment Zone — state pensioner",
+        "description": (
+            "No employee contributions; employer 0% up to the Freeport and "
+            "Investment Zone upper secondary threshold, 15% above it."
+        ),
+        "applicability": "Investment Zone employees over State Pension age.",
+    },
+    {
+        "code": "L",
+        "label": "Freeport — deferment",
+        "description": (
+            "Employee 2% between PT and UEL and 2% above; employer 0% up to the "
+            "Freeport and Investment Zone upper secondary threshold, 15% above "
+            "it."
+        ),
+        "applicability": "Deferment treatment for employees in a Freeport.",
+    },
+    {
+        "code": "M",
+        "label": "Employee under 21",
+        "description": (
+            "Employee 8% between PT and UEL and 2% above; employer 0% up to the "
+            "under-21 upper secondary threshold, 15% above it."
+        ),
+        "applicability": "Employees under 21.",
+    },
+    {
+        "code": "N",
+        "label": "Investment Zone",
+        "description": (
+            "Employee 8% between PT and UEL and 2% above; employer 0% up to the "
+            "Freeport and Investment Zone upper secondary threshold, 15% above "
+            "it."
+        ),
+        "applicability": (
+            "Employees in an Investment Zone. Qualifying criteria are not on the "
+            "rates page."
+        ),
+    },
+    {
+        "code": "S",
+        "label": "Freeport — state pensioner",
+        "description": (
+            "No employee contributions; employer 0% up to the Freeport and "
+            "Investment Zone upper secondary threshold, 15% above it."
+        ),
+        "applicability": "Freeport employees over State Pension age.",
+    },
+    {
+        "code": "V",
+        "label": "Veteran in first civilian job",
+        "description": (
+            "Employee 8% between PT and UEL and 2% above; employer 0% up to the "
+            "veterans upper secondary threshold, 15% above it."
+        ),
+        "applicability": "Veterans in their first civilian job.",
+    },
+    {
+        "code": "Z",
+        "label": "Employee under 21 can defer National Insurance",
+        "description": (
+            "Employee 2% between PT and UEL and 2% above; employer 0% up to the "
+            "under-21 upper secondary threshold, 15% above it."
+        ),
+        "applicability": "Employees under 21 who can defer National Insurance.",
+    },
 ]
 
 SYSTEM_ROLES = [
