@@ -1,0 +1,36 @@
+position,column,employee_row,control_row,type,description
+1,row_type,yes,yes,text,"employee or control"
+2,pay_run_id,yes,yes,text,Pay run the row belongs to
+3,period_start,yes,yes,date,First day of the pay period
+4,period_end,yes,yes,date,Last day of the pay period
+5,payment_date,yes,yes,date,Date the run pays on
+6,employee_number,yes,,text,Employee number
+7,employee_name,yes,,text,Employee name
+8,gross_pay,yes,yes,money,Gross pay; on the control row the sum of the employee rows
+9,total_deductions,yes,yes,money,Total deductions; on the control row the sum of the employee rows
+10,net_pay,yes,yes,money,Net pay; on the control row the sum of the employee rows
+11,employer_ni,yes,yes,money,Employer NI; on the control row the sum of the employee rows
+12,employee_count,,yes,integer,Number of employee rows in the run
+13,stored_gross_pay,,yes,money,Gross pay stored on the pay run
+14,stored_total_deductions,,yes,money,Total deductions stored on the pay run
+15,stored_net_pay,,yes,money,Net pay stored on the pay run
+16,stored_employee_count,,yes,integer,Employee count stored on the pay run
+17,tie_back,,yes,text,PASS when every sum equals its stored total
+18,currency,yes,yes,text,Currency of the money columns
+19,calculation_version,yes,yes,text,Calculation version that produced the run
+20,ledger_entry_hash,yes,yes,text,Hash of the ledger entry for the run
+21,stored_employer_ni,,yes,money,Employer NI stored on the pay run
+22,tax_code,yes,,text,Tax code applied
+23,tax_code_source,yes,,text,"P45, P6_P9_NOTICE or MANUAL"
+24,tax_code_source_reference,yes,,text,Optional reference for the tax code source
+25,ni_category,yes,,text,NI category letter applied
+26,ni_category_source,yes,,text,Where the NI category came from
+27,ni_primary_threshold,yes,,money,Primary threshold applied for the period
+28,ni_secondary_threshold,yes,,money,Secondary threshold applied for the period
+29,ni_upper_earnings_limit,yes,,money,Upper earnings limit applied for the period
+30,ni_thresholds_source,yes,,text,Reference data code the thresholds came from
+31,statutory_pay,yes,yes,money,Statutory pay; empty until M8 data exists
+32,employee_pension,yes,yes,money,Employee pension; empty until M9 data exists
+33,employer_pension,yes,yes,money,Employer pension; empty until M9 data exists
+34,produced_by,yes,yes,text,Who produced the export
+35,produced_at,yes,yes,datetime,When it was produced (UTC)
