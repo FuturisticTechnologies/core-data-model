@@ -27,6 +27,9 @@ changes.
 | [Month-on-month payroll variance report](./payroll-variance-report.md) | Data Analyst | M10 |
 | [Payroll variance export (columns)](./payroll-variance-columns.csv) | Data Analyst | M10 |
 | [Payroll variance export example (CSV)](./payroll-variance-example.csv) | Data Analyst | M10 |
+| [Pension contribution reconciliation report](./pension-reconciliation-report.md) | Data Analyst | M9 |
+| [Pension reconciliation export (columns)](./pension-reconciliation-columns.csv) | Data Analyst | M9 |
+| [Pension reconciliation export example (CSV)](./pension-reconciliation-example.csv) | Data Analyst | M9 |
 
 Add a row when you add a document. If a handbook page and a numbered
 deliverable disagree, the deliverable is the contract and the handbook is
