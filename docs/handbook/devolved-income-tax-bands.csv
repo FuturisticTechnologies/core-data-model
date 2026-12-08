@@ -1,0 +1,10 @@
+region,band,rate_percent,from_amount,to_amount,valid_from,valid_to,source_url,source_note
+SCOTLAND,STARTER,19,0,3967,2026-04-06,2027-04-05,https://www.gov.uk/scottish-income-tax,"Starter rate 19% on income from £12,571 to £16,537 (taxable income £0 to £3,967 after the £12,570 allowance)."
+SCOTLAND,BASIC,20,3967,16956,2026-04-06,2027-04-05,https://www.gov.uk/scottish-income-tax,"Basic rate 20% on income from £16,538 to £29,526 (taxable income £3,967 to £16,956)."
+SCOTLAND,INTERMEDIATE,21,16956,31092,2026-04-06,2027-04-05,https://www.gov.uk/scottish-income-tax,"Intermediate rate 21% on income from £29,527 to £43,662 (taxable income £16,956 to £31,092)."
+SCOTLAND,HIGHER,42,31092,62430,2026-04-06,2027-04-05,https://www.gov.uk/scottish-income-tax,"Higher rate 42% on income from £43,663 to £75,000 (taxable income £31,092 to £62,430)."
+SCOTLAND,ADVANCED,45,62430,112570,2026-04-06,2027-04-05,https://www.gov.uk/scottish-income-tax,"Advanced rate 45% on income from £75,001 to £125,140 (taxable income £62,430 to £112,570)."
+SCOTLAND,TOP,48,112570,,2026-04-06,2027-04-05,https://www.gov.uk/scottish-income-tax,"Top rate 48% on income above £125,140 (taxable income above £112,570)."
+WALES,BASIC,20,0,37700,2026-04-06,2027-04-05,https://www.gov.uk/income-tax-rates,"Welsh rates of income tax are set at the same level as the rest of the UK: basic rate 20% on the first £37,700 of taxable income."
+WALES,HIGHER,40,37700,112570,2026-04-06,2027-04-05,https://www.gov.uk/income-tax-rates,"Higher rate 40% on taxable income from £37,700 to £112,570."
+WALES,ADDITIONAL,45,112570,,2026-04-06,2027-04-05,https://www.gov.uk/income-tax-rates,"Additional rate 45% on taxable income above £112,570."
