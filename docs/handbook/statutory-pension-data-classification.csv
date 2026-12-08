@@ -1,0 +1,15 @@
+table,column,status,tenancy,classification,handling,retention,open_question
+statutory_payments,tenant_id,planned,Tenant-scoped,Access control,RLS predicate; set from the session tenant,Kept with the row,no
+statutory_payments,employee_id,planned,Tenant-scoped,Personal (identifier),Tenant-scoped with RLS; the only worker detail data quality output may show,Payroll record,no
+statutory_payments,amount,planned,Tenant-scoped,Personal - confidential,"Decimal only; tenant-scoped with RLS; never in logs or data quality output",Payroll record,no
+statutory_payments,scheme,planned,Tenant-scoped,Special category (health-related absence),"Tenant-scoped with RLS; never in logs or a URL",Payroll record; DPO to confirm,yes
+statutory_payments,weeks,planned,Tenant-scoped,Special category (health-related absence),"Tenant-scoped with RLS; never in logs or a URL",Payroll record; DPO to confirm,yes
+statutory_payments,period_date,planned,Tenant-scoped,Special category (health-related absence),"Tenant-scoped with RLS; never in logs or a URL",Payroll record; DPO to confirm,yes
+statutory_payments,entitlement_spell_id,planned,Tenant-scoped,Special category (health-related absence),"Tenant-scoped with RLS; groups a worker's absence into one spell",Payroll record; DPO to confirm,yes
+eligibility_assessments,employee_id,planned,Tenant-scoped,Personal (identifier),Tenant-scoped with RLS,Payroll record,no
+eligibility_assessments,scheme,planned,Tenant-scoped,Special category (health-related absence),"Tenant-scoped with RLS; never in logs or a URL",Payroll record; DPO to confirm,yes
+statutory_payment_evidence,total_amount,planned,Tenant-scoped,Business confidential,Run-level total; tenant-scoped with RLS,Payroll record,no
+pension_contributions,employee_id,planned,Tenant-scoped,Personal (identifier),Tenant-scoped with RLS,Payroll record,no
+pension_contributions,employee_amount,planned,Tenant-scoped,Personal - confidential,"Decimal only; tenant-scoped with RLS",Payroll record; DPO to confirm,yes
+pension_contributions,employer_amount,planned,Tenant-scoped,Personal - confidential,"Decimal only; tenant-scoped with RLS",Payroll record; DPO to confirm,yes
+pension_contributions,assessment_outcome,planned,Tenant-scoped,Personal,Tenant-scoped with RLS,Payroll record; DPO to confirm,yes
