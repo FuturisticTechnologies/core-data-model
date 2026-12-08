@@ -1,0 +1,6 @@
+﻿"run_id","pay_date","measure","stored","rerun","difference","cause","reference_rows"
+"R-2026-03","2026-03-31","employer_ni","410.00","412.50","2.50","run_before_the_change",""
+"R-2026-04","2026-04-30","employer_ni","415.00","405.40","-9.60","reference_change","ni ST weekly from 2026-04-06"
+"R-2026-04","2026-04-30","statutory","118.75","123.25","4.50","reference_change","statutory SMP_FLAT_RATE from 2026-04-05; statutory SSP_WEEKLY_RATE from 2026-04-06"
+"R-2026-05","2026-05-29","gross","25000.00","25010.00","10.00","no_reference_change_in_force",""
+"R-2026-05","2026-05-29","statutory","187.18","194.32","7.14","reference_change","statutory SMP_FLAT_RATE from 2026-04-05; statutory SSP_WEEKLY_RATE from 2026-04-06"
