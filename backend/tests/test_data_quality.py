@@ -27,6 +27,7 @@ from app.core.data_quality import (
 )
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, create_engine, text
+from sqlalchemy.exc import DataError
 
 
 @pytest.fixture
@@ -358,7 +359,10 @@ def test_an_out_of_range_contract_amount_is_caught(
 def test_a_contract_ending_before_it_starts_is_caught(connection: Connection) -> None:
     """DQ-04. An open-ended contract alongside it must not be counted."""
     if connection.dialect.name == "postgresql":
-        pytest.skip("Postgres already refuses the row - its date range must be ordered")
+        pytest.skip(
+            "Postgres refuses the row itself - see "
+            "test_postgres_refuses_a_contract_ending_before_it_starts"
+        )
 
     transaction = connection.begin()
     try:
@@ -377,5 +381,34 @@ def test_a_contract_ending_before_it_starts_is_caught(connection: Connection) ->
         found = failures(run_checks(connection))
         assert [result.check.code for result in found] == [CONTRACT_DATES_ORDERED.code]
         assert found[0].offending_rows == 1
+    finally:
+        transaction.rollback()
+
+
+def test_postgres_refuses_a_contract_ending_before_it_starts(connection: Connection) -> None:
+    """The guarantee the DQ-04 skip above relies on.
+
+    ``ex_employment_contracts_no_overlap`` builds
+    ``daterange(effective_from, effective_to)``, and Postgres will not build a
+    range whose lower bound is after its upper one, so the insert fails before
+    the exclusion is even checked. If that constraint is ever dropped or
+    rewritten, reversed contracts become storable and DQ-04 is the only thing
+    left to find them - this test is what says so.
+    """
+    if connection.dialect.name != "postgresql":
+        pytest.skip("only Postgres enforces the contract date range")
+
+    transaction = connection.begin()
+    try:
+        tenant = _insert_tenant(connection, "dq-dates-pg")
+        employee = _insert_employee(connection, tenant, "DQ-0503")
+        with pytest.raises(DataError, match="range lower bound must be less than or equal"):
+            _insert_contract(
+                connection,
+                tenant,
+                employee,
+                effective_from="2026-04-06",
+                effective_to="2026-04-05",
+            )
     finally:
         transaction.rollback()

@@ -1,0 +1,15 @@
+position,column,worker_row,cause_row,run_total_row,type,description
+1,row_type,worker,cause,run_total,text,Row type
+2,pay_run_id,yes,yes,yes,uuid,Pay run the reconciliation is for
+3,worker_id,yes,empty,empty,text,Worker the row is for
+4,assessment_outcome,yes,empty,empty,text,"eligible_jobholder, non_eligible_jobholder or entitled_worker; empty for a worker only in the schedule"
+5,calculated_employee,yes,empty,sum,money,Employee contribution the platform calculated
+6,calculated_employer,yes,empty,sum,money,Employer contribution the platform calculated
+7,schedule_employee,yes,empty,sum,money,Employee contribution held in the provider schedule
+8,schedule_employer,yes,empty,sum,money,Employer contribution held in the provider schedule
+9,difference_employee,yes,cause share,sum,money,Calculated less schedule; signed
+10,difference_employer,yes,cause share,sum,money,Calculated less schedule; signed
+11,status,yes,empty,empty,text,matched or explained
+12,causes,yes,cause code,empty,text,Cause codes joined with semicolons
+13,cause_detail,yes,empty,empty,text,"cause=employee/employer for each cause, signed like the difference"
+14,worker_count,empty,workers touched,workers in run,integer,Number of workers

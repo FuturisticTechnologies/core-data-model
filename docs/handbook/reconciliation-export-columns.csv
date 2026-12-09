@@ -1,0 +1,21 @@
+position,column,employee_row,control_row,source,type
+1,row_type,constant,constant,"employee or control",text
+2,pay_run_id,yes,yes,pay_runs.id,uuid
+3,period_start,yes,yes,pay_periods.period_start,date
+4,period_end,yes,yes,pay_periods.period_end,date
+5,payment_date,yes,yes,pay_periods.payment_date,date
+6,employee_number,yes,empty,payroll_run_lines.employee_number,text
+7,employee_name,yes,empty,payroll_run_lines.employee_name,text
+8,gross_pay,yes,sum_of_employee_rows,payroll_run_lines.gross_pay,money
+9,total_deductions,yes,sum_of_employee_rows,payroll_run_lines.total_deductions,money
+10,net_pay,yes,sum_of_employee_rows,payroll_run_lines.net_pay,money
+11,employer_ni,yes,sum_of_employee_rows,payroll_run_lines.employer_ni (M5),money
+12,employee_count,empty,count_of_employee_rows,derived,integer
+13,stored_gross_pay,empty,stored_total,pay_runs.gross_earnings,money
+14,stored_total_deductions,empty,stored_total,pay_runs.total_deductions,money
+15,stored_net_pay,empty,stored_total,pay_runs.net_pay,money
+16,stored_employee_count,empty,stored_count,pay_runs.employee_count,integer
+17,tie_back,empty,PASS,derived,text
+18,currency,yes,yes,payroll_run_lines.currency,text
+19,calculation_version,yes,yes,pay_runs.calculation_version,text
+20,ledger_entry_hash,yes,yes,pay_runs.ledger_entry_hash,hex64

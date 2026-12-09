@@ -1,0 +1,18 @@
+position,column,period_row,ytd_total_row,ytd_worker_row,type,description
+1,row_type,period,ytd_total,ytd_worker,text,Row type
+2,tenant_id,yes,yes,yes,uuid,Employer the figures belong to
+3,tax_year,yes,yes,yes,text,Tax year the dashboard covers
+4,period_id,yes,as_at_period,as_at_period,text,Pay period id; on year-to-date rows the as-at period
+5,period_start,yes,empty,empty,date,Start of the pay period
+6,period_end,yes,empty,empty,date,End of the pay period
+7,employee_id,empty,empty,yes,uuid,Worker the row is for
+8,cost_centres,empty,empty,yes,text,Cost centres the worker was paid in; joined with semicolons
+9,run_count,yes,empty,empty,integer,Runs in the period; 0 for a period with no run
+10,gross_pay,yes,yes,yes,money,Gross pay
+11,income_tax,yes,yes,yes,money,Income tax
+12,employee_ni,yes,yes,yes,money,Employee NI
+13,employer_ni,yes,yes,yes,money,Employer NI
+14,net_pay,yes,yes,yes,money,Net pay
+15,employer_cost,yes,yes,yes,money,Gross pay plus employer NI
+16,hmrc_liability,yes,yes,yes,money,Income tax plus employee NI plus employer NI
+17,payable_to_workers,yes,yes,yes,money,Net pay

@@ -1,0 +1,7 @@
+﻿"tax_year","level","check","pay_run_id","employee_id","measure","control_value","employee_lines","difference","cause"
+"2026/27","run","YE-RUN-01","R-2026-05","","employer_ni","165.01","165.00","0.01","rounding"
+"2026/27","run","YE-RUN-01","R-2026-05","","tax","220.00","330.00","-110.00","an_employee_line_is_not_in_the_run_total"
+"2026/27","employee","YE-EMP-01","","E2","tax","220.00","210.00","10.00","unexplained"
+"2026/27","employee","YE-EMP-01","","E3","employee_ni","20.00","0.00","20.00","an_employee_line_is_in_another_tax_year"
+"2026/27","employee","YE-EMP-01","","E3","employer_ni","25.00","0.00","25.00","an_employee_line_is_in_another_tax_year"
+"2026/27","employee","YE-EMP-01","","E3","tax","50.00","0.00","50.00","an_employee_line_is_in_another_tax_year"

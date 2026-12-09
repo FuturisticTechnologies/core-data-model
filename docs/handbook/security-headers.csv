@@ -1,0 +1,8 @@
+header,exact_value,applies_in,pinned_by_test
+X-Content-Type-Options,nosniff,all environments,test_clickjacking_and_sniffing_are_denied
+X-Frame-Options,DENY,all environments,test_clickjacking_and_sniffing_are_denied
+Referrer-Policy,strict-origin-when-cross-origin,all environments,test_referrer_and_isolation_policies_are_set
+Cross-Origin-Opener-Policy,same-origin,all environments,test_referrer_and_isolation_policies_are_set
+Permissions-Policy,"camera=(), microphone=(), geolocation=()",all environments,test_permissions_policy_disables_device_access
+Content-Security-Policy,"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; connect-src 'self' http://localhost:4200 http://127.0.0.1:4200; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",all environments,test_csp_forbids_framing_and_pins_base_uri
+Strict-Transport-Security,max-age=31536000; includeSubDomains,production only,test_hsts_is_sent_only_in_production

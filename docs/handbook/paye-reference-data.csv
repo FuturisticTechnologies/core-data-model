@@ -1,0 +1,10 @@
+code,tax_year,description,value,unit,valid_from,valid_to,source_url,source_note
+PERSONAL_ALLOWANCE,2026/27,Personal Allowance (annual),12570.00,gbp_per_year,2026-04-06,2027-04-05,https://www.gov.uk/income-tax-rates,"The standard Personal Allowance is £12,570."
+PA_TAPER_THRESHOLD,2026/27,Adjusted net income above which the Personal Allowance is reduced,100000.00,gbp_per_year,2026-04-06,2027-04-05,https://www.gov.uk/income-tax-rates,"The allowance goes down by £1 for every £2 above £100,000."
+PA_TAPER_RATIO,2026/27,Personal Allowance reduction per pound of income above the taper threshold,0.50,ratio,2026-04-06,2027-04-05,https://www.gov.uk/income-tax-rates,"£1 for every £2."
+BASIC_RATE_BAND,2026/27,Basic rate band width after the Personal Allowance,37700.00,gbp_per_year,2026-04-06,2027-04-05,https://www.gov.uk/income-tax-rates,"Basic rate applies to £12,571 to £50,270 (taxable income)."
+BASIC_RATE,2026/27,Basic rate,20.00,percent,2026-04-06,2027-04-05,https://www.gov.uk/income-tax-rates,"Basic rate 20%."
+HIGHER_RATE_THRESHOLD,2026/27,Taxable income above which the higher rate applies,50270.00,gbp_per_year,2026-04-06,2027-04-05,https://www.gov.uk/income-tax-rates,"Higher rate applies from £50,271 to £125,140."
+HIGHER_RATE,2026/27,Higher rate,40.00,percent,2026-04-06,2027-04-05,https://www.gov.uk/income-tax-rates,"Higher rate 40%."
+ADDITIONAL_RATE_THRESHOLD,2026/27,Income above which the additional rate applies,125140.00,gbp_per_year,2026-04-06,2027-04-05,https://www.gov.uk/income-tax-rates,"Additional rate 45% over £125,140."
+ADDITIONAL_RATE,2026/27,Additional rate,45.00,percent,2026-04-06,2027-04-05,https://www.gov.uk/income-tax-rates,"Additional rate 45%."
