@@ -111,3 +111,32 @@ def cause_for(slip: Payslip, difference: Decimal) -> str:
     if slip.net_pay > slip.gross_pay:
         return NET_ABOVE_GROSS
     return UNEXPLAINED
+
+
+def expected_net(slip: Payslip) -> Decimal:
+    """Gross pay less every deduction: what net pay should be."""
+    return (
+        slip.gross_pay - slip.tax - slip.employee_ni - slip.employee_pension
+    )
+
+
+@dataclass(frozen=True)
+class Reconciled:
+    """A payslip with the net pay its components give and the difference from the stored net."""
+
+    payslip: Payslip
+    expected_net: Decimal
+    difference: Decimal
+    cause: str | None
+
+    @property
+    def ok(self) -> bool:
+        return self.difference == ZERO
+
+
+def reconcile_payslip(slip: Payslip) -> Reconciled:
+    """Compare stored net pay with gross less deductions. The difference is stored less expected."""
+    expected = expected_net(slip)
+    difference = slip.net_pay - expected
+    cause = None if difference == ZERO else cause_for(slip, difference)
+    return Reconciled(slip, expected, difference, cause)

@@ -20,7 +20,9 @@ from app.core.gross_to_net_reconciliation import (
     ReconciliationError,
     cause_for,
     deducted_twice,
+    expected_net,
     not_deducted,
+    reconcile_payslip,
 )
 from app.core.synthetic_payroll import SCALES, generate_dataset
 
@@ -92,3 +94,20 @@ def test_net_above_gross_is_named_when_nothing_more_specific_fits() -> None:
 
 def test_anything_else_is_unexplained() -> None:
     assert cause_for(slip(), D("7.77")) == UNEXPLAINED
+
+
+def test_a_payslip_that_adds_up_has_no_difference_and_no_cause() -> None:
+    result = reconcile_payslip(slip())
+    assert (result.expected_net, result.difference, result.cause, result.ok) == (
+        D("1500.00"), D("0.00"), None, True,
+    )
+
+
+def test_a_payslip_that_does_not_add_up_gets_the_difference_and_its_cause() -> None:
+    result = reconcile_payslip(slip(net_pay="1800.00"))
+    assert (result.difference, result.cause, result.ok) == (D("300.00"), "tax_not_deducted", False)
+
+
+def test_the_difference_is_stored_net_less_the_net_the_components_give() -> None:
+    assert reconcile_payslip(slip(net_pay="1490.00")).difference == D("-10.00")
+    assert expected_net(slip()) == D("1500.00")
