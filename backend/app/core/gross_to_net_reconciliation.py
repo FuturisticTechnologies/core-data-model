@@ -73,3 +73,41 @@ class Payslip:
                     f"payslip {self.payslip_id}: {name} must not be negative: {amount}"
                 )
             object.__setattr__(self, name, amount)
+
+
+PENNY = Decimal("0.01")
+
+ROUNDING = "rounding"
+NET_ABOVE_GROSS = "net_pay_above_gross_pay"
+UNEXPLAINED = "unexplained"
+
+
+def not_deducted(component: str) -> str:
+    return f"{component}_not_deducted"
+
+
+def deducted_twice(component: str) -> str:
+    return f"{component}_deducted_twice"
+
+
+def cause_for(slip: Payslip, difference: Decimal) -> str:
+    """The first cause that fits a difference. Causes are given only where the figures show them.
+
+    A penny either way is rounding. A net pay that is higher by exactly one deduction means
+    that deduction was not taken off, and lower by exactly one means it was taken twice. Net pay
+    above gross pay is named when nothing more specific fits. Anything else is unexplained and
+    is left for a person to look at.
+    """
+    if abs(difference) <= PENNY:
+        return ROUNDING
+    for component in DEDUCTIONS:
+        amount = getattr(slip, component)
+        if amount == ZERO:
+            continue
+        if difference == amount:
+            return not_deducted(component)
+        if difference == -amount:
+            return deducted_twice(component)
+    if slip.net_pay > slip.gross_pay:
+        return NET_ABOVE_GROSS
+    return UNEXPLAINED
