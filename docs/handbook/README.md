@@ -57,6 +57,10 @@ changes.
 | [Statutory eligibility audit example (CSV)](./statutory-eligibility-audit-example.csv) | Data Analyst | M8 |
 | [Before and after check for pay run totals](./reference-change-regression.md) | Data Analyst | M8 |
 | [Reference change regression example (CSV)](./reference-change-regression-example.csv) | Data Analyst | M8 |
+| [Gross-to-net reconciliation by pay frequency](./gross-to-net-reconciliation.md) | Data Analyst | M10 |
+| [Gross-to-net exceptions example (CSV)](./gross-to-net-exceptions-example.csv) | Data Analyst | M10 |
+| [Gross-to-net pay run summary example (CSV)](./gross-to-net-runs-example.csv) | Data Analyst | M10 |
+| [Gross-to-net pay frequency summary example (CSV)](./gross-to-net-frequencies-example.csv) | Data Analyst | M10 |
 
 Add a row when you add a document. If a handbook page and a numbered
 deliverable disagree, the deliverable is the contract and the handbook is
