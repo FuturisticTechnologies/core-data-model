@@ -284,3 +284,33 @@ def test_the_example_has_one_exception_of_each_kind_of_cause() -> None:
         ("M-3", "net_pay_above_gross_pay"),
         ("M-4", "employee_pension_deducted_twice"),
     ]
+
+
+def test_the_generated_payroll_reconciles_with_no_exceptions_at_every_frequency() -> None:
+    data = generate_dataset(SCALES["smoke"], 508)
+    frequency = {run.run_id: run.pay_frequency for run in data.pay_runs}
+    slips = [
+        Payslip(
+            p.payslip_id, p.run_id, p.worker_id, frequency[p.run_id], p.gross_pay, p.tax,
+            p.employee_ni, D("0"), p.other_deductions, p.net_pay,
+        )
+        for p in data.payslips
+    ]
+    result = reconcile(slips)
+    assert result.exceptions == ()
+    assert all(row["runs"] != "0" for row in frequency_rows(result))
+
+
+def test_one_changed_net_pay_in_the_generated_payroll_is_the_only_exception() -> None:
+    data = generate_dataset(SCALES["smoke"], 508)
+    frequency = {run.run_id: run.pay_frequency for run in data.pay_runs}
+    slips = [
+        Payslip(
+            p.payslip_id, p.run_id, p.worker_id, frequency[p.run_id], p.gross_pay, p.tax,
+            p.employee_ni, D("0"), p.other_deductions,
+            p.net_pay + D("5.00") if i == 3 else p.net_pay,
+        )
+        for i, p in enumerate(data.payslips)
+    ]
+    (only,) = reconcile(slips).exceptions
+    assert only.difference == D("5.00")
