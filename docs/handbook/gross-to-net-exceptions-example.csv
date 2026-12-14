@@ -1,0 +1,5 @@
+﻿"pay_run_id","frequency","employee_id","payslip_id","gross_pay","tax","employee_ni","employee_pension","other_deductions","net_pay","expected_net","difference","cause"
+"FN-2026-15","fortnightly","E4","F-2","900.00","100.00","50.00","36.00","0.00","714.01","714.00","0.01","rounding"
+"MN-2026-07","monthly","E07","M-1","3000.00","400.00","200.00","120.00","25.00","2280.00","2255.00","25.00","other_deductions_not_deducted"
+"MN-2026-07","monthly","E09","M-3","2200.00","270.00","140.00","88.00","0.00","3500.00","1702.00","1798.00","net_pay_above_gross_pay"
+"MN-2026-07","monthly","E10","M-4","2000.00","240.00","120.00","80.00","30.00","1450.00","1530.00","-80.00","employee_pension_deducted_twice"

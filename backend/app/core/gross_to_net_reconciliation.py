@@ -246,3 +246,122 @@ def _summaries(reconciled: Iterable[Reconciled]) -> tuple[RunSummary, ...]:
         )
     order = {f: n for n, f in enumerate(FREQUENCIES)}
     return tuple(sorted(runs, key=lambda r: (order[r.frequency], r.pay_run_id)))
+
+
+EXCEPTION_COLUMNS: tuple[str, ...] = (
+    "pay_run_id", "frequency", "employee_id", "payslip_id", "gross_pay", "tax", "employee_ni",
+    "employee_pension", "other_deductions", "net_pay", "expected_net", "difference", "cause",
+)
+RUN_COLUMNS: tuple[str, ...] = (
+    "pay_run_id", "frequency", "payslips", "gross_pay", "tax", "employee_ni", "employee_pension",
+    "other_deductions", "net_pay", "expected_net", "difference", "exceptions",
+)
+FREQUENCY_COLUMNS: tuple[str, ...] = (
+    "frequency", "runs", "payslips", "exceptions", "gross_pay", "net_pay", "expected_net",
+    "difference",
+)
+
+
+def exception_rows(result: GrossToNet) -> list[dict[str, str]]:
+    """One row per payslip that does not add up, by run then employee. Empty when all do."""
+    return [
+        {
+            "pay_run_id": r.payslip.pay_run_id,
+            "frequency": r.payslip.frequency,
+            "employee_id": r.payslip.employee_id,
+            "payslip_id": r.payslip.payslip_id,
+            "gross_pay": fixed(r.payslip.gross_pay),
+            "tax": fixed(r.payslip.tax),
+            "employee_ni": fixed(r.payslip.employee_ni),
+            "employee_pension": fixed(r.payslip.employee_pension),
+            "other_deductions": fixed(r.payslip.other_deductions),
+            "net_pay": fixed(r.payslip.net_pay),
+            "expected_net": fixed(r.expected_net),
+            "difference": fixed(r.difference),
+            "cause": r.cause or "",
+        }
+        for r in result.exceptions
+    ]
+
+
+def run_rows(result: GrossToNet) -> list[dict[str, str]]:
+    """One row per pay run: totals and the number of exceptions, ordered by frequency then run."""
+    return [
+        {
+            "pay_run_id": s.pay_run_id,
+            "frequency": s.frequency,
+            "payslips": str(s.payslips),
+            "gross_pay": fixed(s.gross_pay),
+            "tax": fixed(s.tax),
+            "employee_ni": fixed(s.employee_ni),
+            "employee_pension": fixed(s.employee_pension),
+            "other_deductions": fixed(s.other_deductions),
+            "net_pay": fixed(s.net_pay),
+            "expected_net": fixed(s.expected_net),
+            "difference": fixed(s.difference),
+            "exceptions": str(s.exceptions),
+        }
+        for s in result.runs
+    ]
+
+
+def frequency_rows(result: GrossToNet) -> list[dict[str, str]]:
+    """One row for each of the four pay frequencies, including those with no pay runs."""
+    rows = []
+    for frequency, row in result.by_frequency().items():
+        rows.append(
+            {
+                "frequency": frequency,
+                "runs": str(row["runs"]),
+                "payslips": str(row["payslips"]),
+                "exceptions": str(row["exceptions"]),
+                "gross_pay": fixed(row["gross_pay"]),
+                "net_pay": fixed(row["net_pay"]),
+                "expected_net": fixed(row["expected_net"]),
+                "difference": fixed(row["net_pay"] - row["expected_net"]),
+            }
+        )
+    return rows
+
+
+def exceptions_csv(result: GrossToNet) -> bytes:
+    """The exceptions in the shared finance CSV format (UTF-8 with BOM, every field quoted)."""
+    return csv_bytes(EXCEPTION_COLUMNS, exception_rows(result))
+
+
+def runs_csv(result: GrossToNet) -> bytes:
+    return csv_bytes(RUN_COLUMNS, run_rows(result))
+
+
+def frequencies_csv(result: GrossToNet) -> bytes:
+    return csv_bytes(FREQUENCY_COLUMNS, frequency_rows(result))
+
+
+__all__ = [
+    "CHECK_CODE",
+    "DEDUCTIONS",
+    "EXCEPTION_COLUMNS",
+    "FREQUENCIES",
+    "FREQUENCY_COLUMNS",
+    "NET_ABOVE_GROSS",
+    "ROUNDING",
+    "RUN_COLUMNS",
+    "UNEXPLAINED",
+    "GrossToNet",
+    "Payslip",
+    "Reconciled",
+    "ReconciliationError",
+    "RunSummary",
+    "cause_for",
+    "deducted_twice",
+    "exception_rows",
+    "exceptions_csv",
+    "expected_net",
+    "frequencies_csv",
+    "frequency_rows",
+    "not_deducted",
+    "reconcile",
+    "reconcile_payslip",
+    "run_rows",
+    "runs_csv",
+]
