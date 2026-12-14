@@ -141,3 +141,108 @@ def reconcile_payslip(slip: Payslip) -> Reconciled:
     difference = slip.net_pay - expected
     cause = None if difference == ZERO else cause_for(slip, difference)
     return Reconciled(slip, expected, difference, cause)
+
+
+@dataclass(frozen=True)
+class RunSummary:
+    """Totals and exceptions for one pay run."""
+
+    pay_run_id: str
+    frequency: str
+    payslips: int
+    gross_pay: Decimal
+    tax: Decimal
+    employee_ni: Decimal
+    employee_pension: Decimal
+    other_deductions: Decimal
+    net_pay: Decimal
+    expected_net: Decimal
+    exceptions: int
+
+    @property
+    def difference(self) -> Decimal:
+        return self.net_pay - self.expected_net
+
+
+@dataclass(frozen=True)
+class GrossToNet:
+    """Every payslip reconciled, with the exceptions and the summaries."""
+
+    reconciled: tuple[Reconciled, ...]
+    runs: tuple[RunSummary, ...]
+
+    @property
+    def exceptions(self) -> tuple[Reconciled, ...]:
+        return tuple(r for r in self.reconciled if not r.ok)
+
+    def by_frequency(self) -> dict[str, dict[str, Decimal | int]]:
+        """Payslips, exceptions and totals for each frequency. All four always appear."""
+        out: dict[str, dict[str, Decimal | int]] = {
+            f: {"runs": 0, "payslips": 0, "exceptions": 0, "gross_pay": ZERO, "net_pay": ZERO,
+                "expected_net": ZERO}
+            for f in FREQUENCIES
+        }
+        for run in self.runs:
+            row = out[run.frequency]
+            row["runs"] += 1
+            row["payslips"] += run.payslips
+            row["exceptions"] += run.exceptions
+            row["gross_pay"] += run.gross_pay
+            row["net_pay"] += run.net_pay
+            row["expected_net"] += run.expected_net
+        return out
+
+
+def reconcile(payslips: Iterable[Payslip]) -> GrossToNet:
+    """Reconcile every payslip and summarise each pay run.
+
+    A payslip listed twice, an employee with two payslips in one run, or a run that mixes pay
+    frequencies stops the check: they are defects to be looked at, not rows to skip.
+    """
+    payslips = list(payslips)
+    ids = [p.payslip_id for p in payslips]
+    if len(set(ids)) != len(ids):
+        raise ReconciliationError("a payslip is listed more than once")
+    pairs = [(p.pay_run_id, p.employee_id) for p in payslips]
+    if len(set(pairs)) != len(pairs):
+        raise ReconciliationError("an employee has more than one payslip in a pay run")
+    frequencies: dict[str, set[str]] = defaultdict(set)
+    for slip in payslips:
+        frequencies[slip.pay_run_id].add(slip.frequency)
+    for run_id, found in frequencies.items():
+        if len(found) > 1:
+            names = ", ".join(sorted(found))
+            raise ReconciliationError(f"run {run_id} mixes pay frequencies: {names}")
+    reconciled = tuple(
+        reconcile_payslip(p) for p in sorted(payslips, key=lambda p: (p.pay_run_id, p.employee_id))
+    )
+    return GrossToNet(reconciled, _summaries(reconciled))
+
+
+def _total(items: list[Reconciled], name: str) -> Decimal:
+    return money(sum((getattr(i.payslip, name) for i in items), ZERO))
+
+
+def _summaries(reconciled: Iterable[Reconciled]) -> tuple[RunSummary, ...]:
+    groups: dict[str, list[Reconciled]] = defaultdict(list)
+    for item in reconciled:
+        groups[item.payslip.pay_run_id].append(item)
+    runs = []
+    for run_id, items in groups.items():
+        runs.append(
+            RunSummary(
+                pay_run_id=run_id,
+                frequency=items[0].payslip.frequency,
+                payslips=len(items),
+                gross_pay=_total(items, "gross_pay"),
+                tax=_total(items, "tax"),
+                employee_ni=_total(items, "employee_ni"),
+                employee_pension=_total(items, "employee_pension"),
+                other_deductions=_total(items, "other_deductions"),
+                net_pay=_total(items, "net_pay"),
+                expected_net=money(sum((i.expected_net for i in items), ZERO)),
+                exceptions=sum(1 for i in items if not i.ok),
+            )
+        )
+    order = {f: n for n, f in enumerate(FREQUENCIES)}
+    return tuple(sorted(runs, key=lambda r: (order[r.frequency], r.pay_run_id)))

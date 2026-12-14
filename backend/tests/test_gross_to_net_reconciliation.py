@@ -22,6 +22,7 @@ from app.core.gross_to_net_reconciliation import (
     deducted_twice,
     expected_net,
     not_deducted,
+    reconcile,
     reconcile_payslip,
 )
 from app.core.synthetic_payroll import SCALES, generate_dataset
@@ -127,3 +128,50 @@ def test_other_deductions_that_were_not_taken_off_are_named() -> None:
 def test_a_penny_is_rounding_and_two_pence_is_not() -> None:
     assert reconcile_payslip(slip(net_pay="1500.01")).cause == ROUNDING
     assert reconcile_payslip(slip(net_pay="1500.02")).cause == UNEXPLAINED
+
+
+def run_slips() -> list[Payslip]:
+    return [
+        slip("S1", "W1", "E1", "weekly", gross_pay="500.00", tax="60.00", employee_ni="30.00",
+             employee_pension="20.00", net_pay="390.00"),
+        slip("S2", "W1", "E2", "weekly", gross_pay="400.00", tax="40.00", employee_ni="20.00",
+             employee_pension="16.00", net_pay="324.00"),
+        slip("S3", "M1", "E1", "monthly", net_pay="1800.00"),
+        slip("S4", "M1", "E2", "monthly", other_deductions="50.00", net_pay="1450.00"),
+        slip("S5", "M1", "E3", "monthly", net_pay="1500.00"),
+    ]
+
+
+def test_payslips_are_reconciled_in_run_then_employee_order() -> None:
+    result = reconcile(reversed(run_slips()))
+    assert [(r.payslip.pay_run_id, r.payslip.employee_id) for r in result.reconciled] == [
+        ("M1", "E1"), ("M1", "E2"), ("M1", "E3"), ("W1", "E1"), ("W1", "E2"),
+    ]
+    assert [r.payslip.payslip_id for r in result.exceptions] == ["S3"]
+
+
+def test_each_run_has_its_totals_and_its_number_of_exceptions() -> None:
+    weekly = next(r for r in reconcile(run_slips()).runs if r.pay_run_id == "W1")
+    assert (weekly.payslips, weekly.gross_pay, weekly.net_pay) == (2, D("900.00"), D("714.00"))
+    assert (weekly.expected_net, weekly.difference, weekly.exceptions) == (
+        D("714.00"), D("0.00"), 0,
+    )
+    monthly = next(r for r in reconcile(run_slips()).runs if r.pay_run_id == "M1")
+    assert (monthly.difference, monthly.exceptions) == (D("300.00"), 1)
+    assert monthly.other_deductions == D("50.00") and monthly.tax == D("900.00")
+
+
+def test_runs_are_ordered_by_frequency_then_id() -> None:
+    assert [r.pay_run_id for r in reconcile(run_slips()).runs] == ["W1", "M1"]
+
+
+def test_a_payslip_listed_twice_or_two_in_one_run_is_refused() -> None:
+    with pytest.raises(ReconciliationError, match="listed more than once"):
+        reconcile([slip(), slip()])
+    with pytest.raises(ReconciliationError, match="more than one payslip"):
+        reconcile([slip("S1"), slip("S2")])
+
+
+def test_a_run_that_mixes_pay_frequencies_is_refused() -> None:
+    with pytest.raises(ReconciliationError, match="run R1 mixes pay frequencies: monthly, weekly"):
+        reconcile([slip("S1", employee="E1"), slip("S2", employee="E2", frequency="weekly")])
