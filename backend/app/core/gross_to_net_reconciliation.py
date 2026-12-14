@@ -117,6 +117,7 @@ def expected_net(slip: Payslip) -> Decimal:
     """Gross pay less every deduction: what net pay should be."""
     return (
         slip.gross_pay - slip.tax - slip.employee_ni - slip.employee_pension
+        - slip.other_deductions
     )
 
 

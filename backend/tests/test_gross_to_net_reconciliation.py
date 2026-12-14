@@ -111,3 +111,19 @@ def test_a_payslip_that_does_not_add_up_gets_the_difference_and_its_cause() -> N
 def test_the_difference_is_stored_net_less_the_net_the_components_give() -> None:
     assert reconcile_payslip(slip(net_pay="1490.00")).difference == D("-10.00")
     assert expected_net(slip()) == D("1500.00")
+
+
+def test_other_deductions_are_taken_off_gross_like_any_other() -> None:
+    item = slip(other_deductions="50.00", net_pay="1450.00")
+    assert expected_net(item) == D("1450.00")
+    assert reconcile_payslip(item).ok
+
+
+def test_other_deductions_that_were_not_taken_off_are_named() -> None:
+    result = reconcile_payslip(slip(other_deductions="50.00", net_pay="1500.00"))
+    assert (result.difference, result.cause) == (D("50.00"), "other_deductions_not_deducted")
+
+
+def test_a_penny_is_rounding_and_two_pence_is_not() -> None:
+    assert reconcile_payslip(slip(net_pay="1500.01")).cause == ROUNDING
+    assert reconcile_payslip(slip(net_pay="1500.02")).cause == UNEXPLAINED
