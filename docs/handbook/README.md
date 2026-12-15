@@ -57,6 +57,8 @@ changes.
 | [Statutory eligibility audit example (CSV)](./statutory-eligibility-audit-example.csv) | Data Analyst | M8 |
 | [Before and after check for pay run totals](./reference-change-regression.md) | Data Analyst | M8 |
 | [Reference change regression example (CSV)](./reference-change-regression-example.csv) | Data Analyst | M8 |
+| [Employer NI and pension cost variance by month](./employer-cost-variance.md) | Data Analyst | M10 |
+| [Employer cost variance example (CSV)](./employer-cost-variance-example.csv) | Data Analyst | M10 |
 
 Add a row when you add a document. If a handbook page and a numbered
 deliverable disagree, the deliverable is the contract and the handbook is
