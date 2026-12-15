@@ -139,3 +139,73 @@ def totals_for(
         employer_ni=money(sum((line.employer_ni for line in found), ZERO)),
         employer_pension=money(sum((line.employer_pension for line in found), ZERO)),
     )
+
+
+#: The default threshold is a percentage. The agreed figure is a parameter of the report.
+DEFAULT_THRESHOLD_PERCENT = Decimal("10")
+
+CAUSE_RATE_CHANGE = "rate_change"
+CAUSE_HEADCOUNT = "headcount_change"
+CAUSE_STARTERS = "starters"
+CAUSE_LEAVERS = "leavers"
+CAUSE_UNEXPLAINED = "unexplained"
+
+FLAGGED = "flagged"
+WITHIN = "within_threshold"
+NOT_COMPARABLE = "not_comparable"
+
+
+def require_threshold(value: Any) -> Decimal:
+    """A threshold is a percentage above zero, as a Decimal, never a float."""
+    if isinstance(value, float) or not isinstance(value, (Decimal, int, str)):
+        raise CostVarianceError("the threshold must be a Decimal percentage, not a float")
+    try:
+        threshold = Decimal(str(value))
+    except Exception as exc:
+        raise CostVarianceError(f"the threshold is not a number: {value!r}") from exc
+    if not threshold.is_finite() or threshold <= ZERO:
+        raise CostVarianceError(f"the threshold must be above zero: {threshold}")
+    return threshold
+
+
+def variance_percent(difference: Decimal, baseline: Decimal) -> Decimal | None:
+    """The movement as a percentage of the baseline, or ``None`` when the baseline is nil."""
+    if baseline == ZERO:
+        return None
+    return (difference * 100 / baseline).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def is_flagged(percent: Decimal | None, threshold: Decimal) -> bool:
+    """A movement at or above the threshold, up or down, is flagged."""
+    return percent is not None and abs(percent) > threshold
+
+
+def rate_changed(change_dates: Iterable[date], baseline: date, current: date) -> bool:
+    """Whether a rate took effect after the baseline month ended, up to the end of the month."""
+    return any(month_end(baseline) < day <= month_end(current) for day in change_dates)
+
+
+def causes_for(
+    current: Totals,
+    baseline: Totals,
+    difference: Decimal,
+    *,
+    rate_change: bool,
+    use_flows: bool,
+) -> tuple[str, ...]:
+    """The causes the figures show for a movement, or ``unexplained``.
+
+    Starters and leavers are the month's own flows, so they explain a month-on-month movement
+    but not a year-on-year one. Headcount must move the same way as the cost to explain it.
+    """
+    causes: list[str] = []
+    if rate_change:
+        causes.append(CAUSE_RATE_CHANGE)
+    moved = current.headcount - baseline.headcount
+    if (difference > ZERO and moved > 0) or (difference < ZERO and moved < 0):
+        causes.append(CAUSE_HEADCOUNT)
+    if use_flows and difference > ZERO and current.starters > 0:
+        causes.append(CAUSE_STARTERS)
+    if use_flows and difference < ZERO and current.leavers > 0:
+        causes.append(CAUSE_LEAVERS)
+    return tuple(causes) or (CAUSE_UNEXPLAINED,)

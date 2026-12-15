@@ -14,14 +14,27 @@ from pathlib import Path
 import pytest
 from app.core.employer_cost_variance import (
     ALL,
+    CAUSE_HEADCOUNT,
+    CAUSE_LEAVERS,
+    CAUSE_RATE_CHANGE,
+    CAUSE_STARTERS,
+    CAUSE_UNEXPLAINED,
+    FLAGGED,
+    NOT_COMPARABLE,
+    WITHIN,
     CostLine,
     CostVarianceError,
     Totals,
+    causes_for,
+    is_flagged,
     month_end,
     month_start,
     previous_month,
+    rate_changed,
+    require_threshold,
     same_month_last_year,
     totals_for,
+    variance_percent,
 )
 
 D = Decimal
@@ -76,3 +89,72 @@ def test_totals_add_the_categories_for_all_and_are_none_when_there_is_no_line() 
     assert totals_for(lines, "EMP-1", "M", date(2026, 6, 1)).headcount == 20
     assert totals_for(lines, "EMP-1", "A", date(2026, 5, 1)) is None
     assert totals_for(lines, "EMP-3", ALL, date(2026, 6, 1)) is None
+
+
+def test_the_movement_is_a_percentage_of_the_baseline_and_none_for_a_nil_baseline() -> None:
+    assert variance_percent(D("1000.00"), D("10000.00")) == D("10.00")
+    assert variance_percent(D("-250.00"), D("1000.00")) == D("-25.00")
+    assert variance_percent(D("1.00"), D("3.00")) == D("33.33")
+    assert variance_percent(D("5.00"), D("0.00")) is None
+
+
+def test_a_threshold_is_a_percentage_above_zero_and_never_a_float() -> None:
+    assert require_threshold("10") == D("10")
+    assert require_threshold(5) == D("5")
+    with pytest.raises(CostVarianceError, match="float"):
+        require_threshold(7.5)
+    with pytest.raises(CostVarianceError, match="above zero"):
+        require_threshold("0")
+    with pytest.raises(CostVarianceError, match="not a number"):
+        require_threshold("ten")
+
+
+def test_a_movement_up_or_down_past_the_threshold_is_flagged() -> None:
+    assert is_flagged(D("15.00"), D("10"))
+    assert is_flagged(D("-15.00"), D("10"))
+    assert not is_flagged(D("5.00"), D("10"))
+    assert not is_flagged(None, D("10"))
+
+
+def test_a_rate_change_counts_from_the_day_after_the_baseline_month_to_the_month_end() -> None:
+    june, may = date(2026, 6, 1), date(2026, 5, 1)
+    assert rate_changed([date(2026, 6, 1)], may, june)
+    assert rate_changed([date(2026, 6, 30)], may, june)
+    assert not rate_changed([date(2026, 5, 31)], may, june)
+    assert not rate_changed([date(2026, 7, 1)], may, june)
+    assert not rate_changed([], may, june)
+
+
+def totals(headcount: int = 100, starters: int = 0, leavers: int = 0) -> Totals:
+    return Totals(headcount, starters, leavers, D("1"), D("1"))
+
+
+def test_more_people_and_starters_explain_a_cost_that_went_up() -> None:
+    found = causes_for(
+        totals(110, starters=10), totals(100), D("500"), rate_change=False, use_flows=True
+    )
+    assert found == (CAUSE_HEADCOUNT, CAUSE_STARTERS)
+
+
+def test_fewer_people_and_leavers_explain_a_cost_that_went_down() -> None:
+    found = causes_for(
+        totals(95, leavers=5), totals(100), D("-500"), rate_change=False, use_flows=True
+    )
+    assert found == (CAUSE_HEADCOUNT, CAUSE_LEAVERS)
+
+
+def test_headcount_has_to_move_the_same_way_as_the_cost() -> None:
+    found = causes_for(totals(110), totals(100), D("-500"), rate_change=False, use_flows=True)
+    assert found == (CAUSE_UNEXPLAINED,)
+
+
+def test_a_rate_change_is_named_first_and_year_on_year_has_no_starters_or_leavers() -> None:
+    found = causes_for(
+        totals(110, starters=10), totals(100), D("500"), rate_change=True, use_flows=False
+    )
+    assert found == (CAUSE_RATE_CHANGE, CAUSE_HEADCOUNT)
+
+
+def test_a_movement_nothing_explains_is_unexplained_not_guessed() -> None:
+    found = causes_for(totals(), totals(), D("500"), rate_change=False, use_flows=True)
+    assert found == (CAUSE_UNEXPLAINED,)
