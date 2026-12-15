@@ -26,6 +26,7 @@ from app.core.employer_cost_variance import (
     CostVarianceError,
     Totals,
     causes_for,
+    compare,
     is_flagged,
     month_end,
     month_start,
@@ -158,3 +159,68 @@ def test_a_rate_change_is_named_first_and_year_on_year_has_no_starters_or_leaver
 def test_a_movement_nothing_explains_is_unexplained_not_guessed() -> None:
     found = causes_for(totals(), totals(), D("500"), rate_change=False, use_flows=True)
     assert found == (CAUSE_UNEXPLAINED,)
+
+
+JUNE, MAY = date(2026, 6, 1), date(2026, 5, 1)
+
+
+def move(current: Totals | None, baseline: Totals | None, threshold: str = "10", **kwargs):
+    return compare(
+        "EMP-1", "A", JUNE, "employer_ni", "previous_month", current, baseline, D(threshold),
+        **kwargs,
+    )
+
+
+def costs(ni: str, headcount: int = 100, starters: int = 0, leavers: int = 0) -> Totals:
+    return Totals(headcount, starters, leavers, D(ni), D("400.00"))
+
+
+def test_a_movement_inside_the_threshold_is_within_it_with_no_causes() -> None:
+    result = move(costs("10500.00"), costs("10000.00"))
+    assert (result.status, result.percent, result.difference, result.causes) == (
+        WITHIN, D("5.00"), D("500.00"), (),
+    )
+    assert result.baseline_month == MAY
+
+
+def test_a_movement_past_the_threshold_is_flagged_with_its_causes() -> None:
+    result = move(costs("12000.00", 110, starters=10), costs("10000.00", 100))
+    assert (result.status, result.percent) == (FLAGGED, D("20.00"))
+    assert result.causes == (CAUSE_HEADCOUNT, CAUSE_STARTERS)
+
+
+def test_a_movement_exactly_at_the_threshold_is_flagged() -> None:
+    result = move(costs("11000.00"), costs("10000.00"))
+    assert (result.percent, result.status) == (D("10.00"), FLAGGED)
+
+
+def test_a_rate_change_dates_are_used_for_the_cause() -> None:
+    result = move(
+        costs("12000.00"), costs("10000.00"), rate_change_dates=[date(2026, 6, 1)]
+    )
+    assert result.causes == (CAUSE_RATE_CHANGE,)
+
+
+def test_no_baseline_or_a_nil_baseline_is_not_comparable_instead_of_a_percentage() -> None:
+    none = move(costs("10000.00"), None)
+    assert (none.status, none.baseline, none.percent, none.causes) == (
+        NOT_COMPARABLE, None, None, (),
+    )
+    nil = move(costs("10000.00"), costs("0.00"))
+    assert (nil.status, nil.baseline, nil.percent) == (NOT_COMPARABLE, D("0.00"), None)
+
+
+def test_a_month_with_no_line_counts_as_nil_so_a_category_that_stopped_is_shown() -> None:
+    result = move(None, costs("2000.00", 20))
+    assert (result.current, result.difference, result.percent) == (
+        D("0.00"), D("-2000.00"), D("-100.00"),
+    )
+    assert result.status == FLAGGED and result.causes == (CAUSE_HEADCOUNT,)
+
+
+def test_the_same_month_last_year_comparison_uses_that_baseline_month() -> None:
+    result = compare(
+        "EMP-1", "A", JUNE, "employer_ni", "same_month_last_year", costs("12000.00"),
+        costs("10000.00"), D("10"),
+    )
+    assert result.baseline_month == date(2025, 6, 1)

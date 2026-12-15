@@ -31,3 +31,36 @@ One line for each employer, NI category and month:
 
 Two lines for one employer, category and month stop the report. Rate changes are passed in
 as the dates a rate took effect for each cost.
+
+## 3. Movements and the threshold
+
+A cost is compared in two ways: **previous month** and **same month last year**. The
+movement is `current - baseline`, and its percentage is that difference over the baseline,
+to two places.
+
+- A movement is **flagged** when its percentage, up or down, is **at or above** the
+  threshold. A movement exactly at the threshold is flagged.
+- The agreed threshold is a **parameter** of the report. The default is 10%, and a
+  different figure can be passed in. It must be a percentage above zero, not a float.
+- If there is no line for the baseline month, or its cost is nil, the movement is
+  **not comparable**. It is shown with an empty percentage, never as a percentage of
+  nothing.
+- A month with no line for an employer and category counts as nil, so a category that
+  stopped shows as a fall to zero and is not dropped.
+
+## 4. Causes
+
+A flagged movement gets every cause the figures show, in this order. A cause is given only
+where the data shows it.
+
+| Cause | When |
+|---|---|
+| `rate_change` | A rate for that cost took effect after the baseline month ended and by the end of the current month |
+| `headcount_change` | Headcount moved in the **same direction** as the cost |
+| `starters` | The cost went up, the comparison is with the previous month, and the month had starters |
+| `leavers` | The cost went down, the comparison is with the previous month, and the month had leavers |
+| `unexplained` | None of the above. A person looks |
+
+Starters and leavers are the month's own movement, so they explain a change since last
+month and not a change since last year. A year-on-year movement is explained by headcount
+and rate change only.

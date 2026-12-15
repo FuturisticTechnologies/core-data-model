@@ -177,7 +177,7 @@ def variance_percent(difference: Decimal, baseline: Decimal) -> Decimal | None:
 
 def is_flagged(percent: Decimal | None, threshold: Decimal) -> bool:
     """A movement at or above the threshold, up or down, is flagged."""
-    return percent is not None and abs(percent) > threshold
+    return percent is not None and abs(percent) >= threshold
 
 
 def rate_changed(change_dates: Iterable[date], baseline: date, current: date) -> bool:
@@ -209,3 +209,68 @@ def causes_for(
     if use_flows and difference < ZERO and current.leavers > 0:
         causes.append(CAUSE_LEAVERS)
     return tuple(causes) or (CAUSE_UNEXPLAINED,)
+
+
+@dataclass(frozen=True)
+class Movement:
+    """One cost compared with one earlier month, with its status and causes."""
+
+    employer_id: str
+    ni_category: str
+    month: date
+    measure: str
+    comparison: str
+    baseline_month: date
+    current: Decimal
+    baseline: Decimal | None
+    difference: Decimal | None
+    percent: Decimal | None
+    status: str
+    causes: tuple[str, ...]
+
+
+def compare(
+    employer_id: str,
+    category: str,
+    month: date,
+    measure: str,
+    comparison: str,
+    current: Totals | None,
+    baseline: Totals | None,
+    threshold: Decimal,
+    rate_change_dates: Iterable[date] = (),
+) -> Movement:
+    """Compare one cost with the previous month or the same month last year.
+
+    No baseline (nothing for that month) or a nil baseline gives ``not_comparable``, never a
+    percentage of nothing. A month with no line for the employer and category counts as nil.
+    """
+    month = month_start(month)
+    baseline_month = (
+        previous_month(month) if comparison == "previous_month" else same_month_last_year(month)
+    )
+    now = current if current is not None else Totals(0, 0, 0, ZERO, ZERO)
+    amount = now.amount(measure)
+    if baseline is None or baseline.amount(measure) == ZERO:
+        return Movement(
+            employer_id, category, month, measure, comparison, baseline_month, amount,
+            None if baseline is None else baseline.amount(measure), None, None,
+            NOT_COMPARABLE, (),
+        )
+    base = baseline.amount(measure)
+    difference = amount - base
+    percent = variance_percent(difference, base)
+    if not is_flagged(percent, threshold):
+        return Movement(
+            employer_id, category, month, measure, comparison, baseline_month, amount, base,
+            difference, percent, WITHIN, (),
+        )
+    causes = causes_for(
+        now, baseline, difference,
+        rate_change=rate_changed(rate_change_dates, baseline_month, month),
+        use_flows=comparison == "previous_month",
+    )
+    return Movement(
+        employer_id, category, month, measure, comparison, baseline_month, amount, base,
+        difference, percent, FLAGGED, causes,
+    )
