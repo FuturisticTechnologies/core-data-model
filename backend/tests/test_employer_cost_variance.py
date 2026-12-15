@@ -19,12 +19,14 @@ from app.core.employer_cost_variance import (
     CAUSE_RATE_CHANGE,
     CAUSE_STARTERS,
     CAUSE_UNEXPLAINED,
+    COLUMNS,
     FLAGGED,
     NOT_COMPARABLE,
     WITHIN,
     CostLine,
     CostVarianceError,
     Totals,
+    build_report,
     causes_for,
     compare,
     is_flagged,
@@ -32,6 +34,8 @@ from app.core.employer_cost_variance import (
     month_start,
     previous_month,
     rate_changed,
+    report_csv,
+    report_rows,
     require_threshold,
     same_month_last_year,
     totals_for,
@@ -224,3 +228,115 @@ def test_the_same_month_last_year_comparison_uses_that_baseline_month() -> None:
         costs("10000.00"), D("10"),
     )
     assert result.baseline_month == date(2025, 6, 1)
+
+
+def sample_lines() -> list[CostLine]:
+    june25, may26, june26 = date(2025, 6, 1), date(2026, 5, 1), date(2026, 6, 1)
+    return [
+        line("EMP-1", june26, "A", 100, 10, 0, "11000.00", "4000.00"),
+        line("EMP-1", may26, "A", 90, 0, 0, "10000.00", "4000.00"),
+        line("EMP-1", june25, "A", 95, 0, 0, "10800.00", "3900.00"),
+        line("EMP-1", june26, "M", 20, 0, 3, "1500.00", "700.00"),
+        line("EMP-1", may26, "M", 25, 0, 0, "2000.00", "800.00"),
+        line("EMP-2", june26, "A", 10, 0, 0, "1000.00", "400.00"),
+        line("EMP-2", may26, "A", 10, 0, 0, "1000.00", "400.00"),
+        line("EMP-2", june25, "A", 10, 0, 0, "1000.00", "500.00"),
+    ]
+
+
+RATE_CHANGES = {"employer_ni": [date(2026, 4, 6)]}
+
+
+def sample_report(threshold: str = "10"):
+    return build_report(sample_lines(), date(2026, 6, 30), threshold, RATE_CHANGES)
+
+
+def find(report, employer: str, category: str, measure: str, comparison: str):
+    (found,) = (
+        m for m in report.movements
+        if (m.employer_id, m.ni_category, m.measure, m.comparison)
+        == (employer, category, measure, comparison)
+    )
+    return found
+
+
+def test_each_employer_has_its_total_first_then_each_category_for_both_comparisons() -> None:
+    report = sample_report()
+    assert len(report.movements) == 20
+    assert [(m.employer_id, m.ni_category) for m in report.movements[::4]] == [
+        ("EMP-1", "ALL"), ("EMP-1", "A"), ("EMP-1", "M"), ("EMP-2", "ALL"), ("EMP-2", "A"),
+    ]
+    assert [m.comparison for m in report.movements[:4]] == [
+        "previous_month", "previous_month", "same_month_last_year", "same_month_last_year",
+    ]
+
+
+def test_a_category_is_explained_by_its_own_starters_and_leavers() -> None:
+    a = find(sample_report(), "EMP-1", "A", "employer_ni", "previous_month")
+    assert (a.percent, a.difference, a.causes) == (
+        D("10.00"), D("1000.00"), (CAUSE_HEADCOUNT, CAUSE_STARTERS),
+    )
+    m = find(sample_report(), "EMP-1", "M", "employer_ni", "previous_month")
+    assert (m.percent, m.causes) == (D("-25.00"), (CAUSE_HEADCOUNT, CAUSE_LEAVERS))
+
+
+def test_a_category_with_no_line_last_year_is_not_comparable() -> None:
+    m = find(sample_report(), "EMP-1", "M", "employer_ni", "same_month_last_year")
+    assert (m.status, m.baseline) == (NOT_COMPARABLE, None)
+
+
+def test_the_employer_total_adds_the_categories_and_names_the_rate_change() -> None:
+    total = find(sample_report(), "EMP-1", ALL, "employer_ni", "same_month_last_year")
+    assert (total.current, total.baseline, total.percent) == (
+        D("12500.00"), D("10800.00"), D("15.74"),
+    )
+    assert total.causes == (CAUSE_RATE_CHANGE, CAUSE_HEADCOUNT)
+    pension = find(sample_report(), "EMP-1", ALL, "employer_pension", "same_month_last_year")
+    assert (pension.percent, pension.causes) == (D("20.51"), (CAUSE_HEADCOUNT,))
+
+
+def test_a_movement_no_cause_explains_is_left_unexplained() -> None:
+    report = sample_report()
+    assert {(m.employer_id, m.ni_category) for m in report.unexplained} == {
+        ("EMP-2", "A"), ("EMP-2", ALL),
+    }
+    assert len(report.flagged) == 7
+
+
+def test_a_higher_threshold_flags_less() -> None:
+    assert sample_report("50").flagged == ()
+
+
+def test_two_lines_for_one_category_in_a_month_are_refused() -> None:
+    with pytest.raises(CostVarianceError, match="two lines"):
+        build_report([line(), line()], date(2026, 6, 1))
+
+
+def test_the_rows_say_the_month_the_baseline_and_the_causes() -> None:
+    rows = report_rows(sample_report())
+    first = next(r for r in rows if r["ni_category"] == "A" and r["status"] == FLAGGED)
+    assert (first["month"], first["baseline_month"], first["causes"]) == (
+        "2026-06", "2026-05", "headcount_change;starters",
+    )
+    assert tuple(first) == COLUMNS
+    assert all(r["status"] == FLAGGED for r in report_rows(sample_report(), flagged_only=True))
+
+
+def test_the_file_is_utf8_with_a_bom_and_every_field_quoted() -> None:
+    data = report_csv(sample_report())
+    assert data.startswith(b"\xef\xbb\xbf")
+    assert data.decode("utf-8-sig").splitlines()[0] == ",".join(f'"{c}"' for c in COLUMNS)
+
+
+def example_bytes() -> bytes:
+    return report_csv(sample_report())
+
+
+def test_worked_example_is_what_the_report_produces() -> None:
+    assert (HANDBOOK / "employer-cost-variance-example.csv").read_bytes() == example_bytes()
+
+
+def test_the_example_has_a_blank_baseline_for_the_category_with_no_line_last_year() -> None:
+    rows = list(csv.DictReader(example_bytes().decode("utf-8-sig").splitlines()))
+    blank = [r for r in rows if r["status"] == NOT_COMPARABLE]
+    assert {(r["ni_category"], r["baseline"]) for r in blank} == {("M", "")}

@@ -274,3 +274,130 @@ def compare(
         employer_id, category, month, measure, comparison, baseline_month, amount, base,
         difference, percent, FLAGGED, causes,
     )
+
+
+@dataclass(frozen=True)
+class VarianceReport:
+    month: date
+    threshold: Decimal
+    movements: tuple[Movement, ...]
+
+    @property
+    def flagged(self) -> tuple[Movement, ...]:
+        return tuple(m for m in self.movements if m.status == FLAGGED)
+
+    @property
+    def unexplained(self) -> tuple[Movement, ...]:
+        return tuple(m for m in self.flagged if m.causes == (CAUSE_UNEXPLAINED,))
+
+
+def build_report(
+    lines: Iterable[CostLine],
+    month: date,
+    threshold: Any = DEFAULT_THRESHOLD_PERCENT,
+    rate_changes: Mapping[str, Iterable[date]] | None = None,
+) -> VarianceReport:
+    """Compare a month with the previous month and the same month last year.
+
+    Results are given for each employer and NI category, and for each employer across every
+    category (``ALL``). ``rate_changes`` maps a measure to the dates a rate took effect.
+    Two lines for one employer, category and month are refused.
+    """
+    lines = list(lines)
+    keys = [(line.employer_id, line.month, line.ni_category) for line in lines]
+    if len(set(keys)) != len(keys):
+        raise CostVarianceError("an employer has two lines for one category in a month")
+    limit = require_threshold(threshold)
+    month = month_start(month)
+    changes = {m: sorted(days) for m, days in (rate_changes or {}).items()}
+    wanted: dict[str, set[str]] = defaultdict(set)
+    for line in lines:
+        if line.month in (month, previous_month(month), same_month_last_year(month)):
+            wanted[line.employer_id].update((ALL, line.ni_category))
+    movements: list[Movement] = []
+    for employer in sorted(wanted):
+        for category in sorted(wanted[employer], key=lambda c: (c != ALL, c)):
+            current = totals_for(lines, employer, category, month)
+            for comparison in COMPARISONS:
+                base_month = (
+                    previous_month(month) if comparison == "previous_month"
+                    else same_month_last_year(month)
+                )
+                baseline = totals_for(lines, employer, category, base_month)
+                for measure in MEASURES:
+                    movements.append(
+                        compare(
+                            employer, category, month, measure, comparison, current, baseline,
+                            limit, changes.get(measure, ()),
+                        )
+                    )
+    return VarianceReport(month, limit, tuple(movements))
+
+
+COLUMNS: tuple[str, ...] = (
+    "month", "employer_id", "ni_category", "measure", "comparison", "baseline_month",
+    "current", "baseline", "difference", "percent", "status", "causes",
+)
+
+
+def report_rows(report: VarianceReport, flagged_only: bool = False) -> list[dict[str, str]]:
+    """One row per employer, category, cost and comparison. ``causes`` is joined with ``;``."""
+    source = report.flagged if flagged_only else report.movements
+    return [
+        {
+            "month": m.month.strftime("%Y-%m"),
+            "employer_id": m.employer_id,
+            "ni_category": m.ni_category,
+            "measure": m.measure,
+            "comparison": m.comparison,
+            "baseline_month": m.baseline_month.strftime("%Y-%m"),
+            "current": fixed(m.current),
+            "baseline": fixed(m.baseline),
+            "difference": fixed(m.difference),
+            "percent": "" if m.percent is None else f"{m.percent:.2f}",
+            "status": m.status,
+            "causes": ";".join(m.causes),
+        }
+        for m in source
+    ]
+
+
+def report_csv(report: VarianceReport, flagged_only: bool = False) -> bytes:
+    """The report in the shared finance CSV format (UTF-8 with BOM, every field quoted)."""
+    return csv_bytes(COLUMNS, report_rows(report, flagged_only))
+
+
+__all__ = [
+    "ALL",
+    "CAUSE_HEADCOUNT",
+    "CAUSE_LEAVERS",
+    "CAUSE_RATE_CHANGE",
+    "CAUSE_STARTERS",
+    "CAUSE_UNEXPLAINED",
+    "COLUMNS",
+    "COMPARISONS",
+    "DEFAULT_THRESHOLD_PERCENT",
+    "FLAGGED",
+    "MEASURES",
+    "NOT_COMPARABLE",
+    "WITHIN",
+    "CostLine",
+    "CostVarianceError",
+    "Movement",
+    "Totals",
+    "VarianceReport",
+    "build_report",
+    "causes_for",
+    "compare",
+    "is_flagged",
+    "month_end",
+    "month_start",
+    "previous_month",
+    "rate_changed",
+    "report_csv",
+    "report_rows",
+    "require_threshold",
+    "same_month_last_year",
+    "totals_for",
+    "variance_percent",
+]
